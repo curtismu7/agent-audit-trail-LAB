@@ -89,13 +89,16 @@ describe("App", () => {
     expect(modal).toHaveTextContent(/audit events and tokens stay synthetic and seeded/);
     expect(modal).toHaveTextContent(/UNVERIFIED/);
   });
-  it("a lab that answers Real on load shows MOCK first and then REAL (the first mode never blocks the second)", async () => {
+  it("a lab that answers Real on load shows MOCK until /api/info answers, then REAL (the first mode never blocks the second)", async () => {
     sessionStorage.clear();
+    let answer;
+    const held = new Promise((r) => { answer = r; });
     globalThis.fetch = vi.fn((url, init) => (url === "/api/info"
-      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) })
+      ? held.then(() => ({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) }))
       : route(url, init)));
     render(<App />);
     expect((await screen.findByTestId("mode-modal")).dataset.mode).toBe("mock");
+    answer();
     await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/REAL/);
   });
