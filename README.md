@@ -10,7 +10,7 @@ Catalog D17 is the id this app carried in the standalone plan before it moved to
 
 ## What is simulated
 
-**Mock mode (the only mode, and the default).** Everything runs offline in one process. Events from six sources (identity provider, token service, gateway, policy engine, human approval, kill switch) are seeded and synthetic, every host is `.example`, every token shown is mock-issued and labelled so. They are normalized to one envelope, kept in an HMAC hash-chained store, queried through three read-only audit tools (REST and MCP JSON-RPC), and joined by correlation ids into a timeline with a plain-English sentence: the human, the agent acting for them (the delegation chain, from the `act` claim), the tool, the decision and the outcome. Gaps and orphans are made visible instead of papered over. The page opens on a MOCK modal (one short line, a Got it button; it comes back only if the mode changes) that says so.
+**Mock mode (the default; the audit data is always mock).** Everything runs offline in one process. Events from six sources (identity provider, token service, gateway, policy engine, human approval, kill switch) are seeded and synthetic, every host is `.example`, every token shown is mock-issued and labelled so. They are normalized to one envelope, kept in an HMAC hash-chained store, queried through three read-only audit tools (REST and MCP JSON-RPC), and joined by correlation ids into a timeline with a plain-English sentence: the human, the agent acting for them (the delegation chain, from the `act` claim), the tool, the decision and the outcome. Gaps and orphans are made visible instead of papered over. The page opens on a MOCK modal (one short line and a Got it button, shown once per browser session; Escape also closes it) that says so. See Real mode below for the one thing a gateway adds.
 
 **Live mode (not available).** There is no live audit source to connect to. The header **Live** button is there on every page, and it says so: pressing it shows why Live is not available and the page stays in mock mode. `AAT_LAB_MODE=live` in the settings file is refused at start with the same message.
 
@@ -93,7 +93,7 @@ npm test    # server (node --test test/*.test.js), web (vitest), scripts
 
 The shared checks are run by hand, because the scripts are not shipped into this repo's CI: `bash <AI-DEMO-Standalone>/scripts/check-drift.sh .`, `bash <AI-DEMO-Standalone>/scripts/check-css.sh .` and `node <demo-kit-base>/scripts/conformance.mjs . --new` (it reports two advisory rule 18 warnings on purpose: the SE k8s build is deferred). `npm run e2e` drives the built UI in a real browser (Playwright, Chromium; it is also a CI job, and it needs nothing outside this repo); `npm run mutation-check` breaks key behaviours on a temporary copy and expects the tests to fail (slow, not part of `npm test`).
 
-On Node 26: 234 tests pass (157 server, 35 web, 42 scripts).
+On Node 26: 303 tests pass (160 server, 98 web, 45 scripts), 1 server test skipped.
 
 ## Troubleshooting
 
@@ -209,3 +209,5 @@ page) — one live `tools/list` through the Agentic App with the key, then one `
 tool no policy grants, so you see the gateway's own refusal shape. The gateway's words come
 back unaltered (keys scrubbed). Settings keys: `AAT_GW_URL`, `AAT_GW_APPS`,
 `AAT_GW_KEY_<NAME>` (optional `AAT_GW_VERSION`).
+
+**What is reachable today.** Real only adds the gateway check card; the audit events, tokens and retention figure stay synthetic and seeded in Real too. The server's `GET /api/info` always answers `source: "mock"` (`POST /api/mode` accepts `real` when a gateway is configured but keeps no state), so the header selector returns to Mock and the page's REAL modal wording cannot appear from this server. The gateway check card itself works whenever the gateway settings are present. A test pins this behaviour.

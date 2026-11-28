@@ -99,7 +99,6 @@ export function createApp({ runtime, health = createHealth({ demoId: 'agent-audi
     // Rule 19: what the Mock/Real toggle needs. This lab is mock only, so Real is never available.
     source: 'mock', realAvailable: Boolean(realDoorFrom(process.env)), realReason: LIVE_REFUSAL,
     vertical: req.rt.vertical, verticals: VERTICALS,
-    banner: 'SIMULATION, MOCK mode: every event here is synthetic and seeded. No tenant, no network, no credentials. Tokens shown are mock-issued claims.',
     retentionDays: RETENTION_DAYS, retentionProvenance: UNVERIFIED, maxLimit: MAX_LIMIT,
     events: req.rt.store.size, epoch: req.rt.epoch, tamperKinds: TAMPER_KINDS,
     version: APP_VERSION,

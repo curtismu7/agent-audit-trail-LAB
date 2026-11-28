@@ -251,10 +251,11 @@ export default function App() {
         {tab !== "diagram" && <Story active={-1} />}
       </main>
       <ModeModal
-        mode={source}
+        storageKey="aat-mode"
+        mode={info ? source : null}
         lines={{
           mock: `Every event here is synthetic and seeded: no tenant, no network, no credentials, and every token shown is mock-issued. The retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED.`,
-          real: `The Privilege gateway check calls your live gateway with an agent key. The audit events and tokens stay synthetic and seeded, and the retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED.`,
+          real: `Real here only turns on the Privilege gateway check, which calls your live gateway with an agent key. The audit events and tokens stay synthetic and seeded, and the retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED.`,
         }}
       />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agent-audit-trail-LAB#readme" />

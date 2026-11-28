@@ -13,7 +13,7 @@ import { diagramFixture, joinFixture } from "./fixtures.js";
 function route(url) {
   const body = (o, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => o });
   if (url === "/api/health") return body({ state: "ready" });
-  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "mock only", modes: { mock: true, live: false }, banner: "SIMULATION, MOCK mode: from the server", retentionDays: 7, events: 5, version: "0.1.0" });
+  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "mock only", modes: { mock: true, live: false }, retentionDays: 7, events: 5, version: "0.1.0" });
   if (url.startsWith("/api/diagram")) return body({ names: ["audit-flow"], diagram: diagramFixture() });
   if (url === "/api/scenarios") return body({ scenarios: [{ id: "normal-purchase", title: "Normal purchase", story: "S", lesson: "L" }] });
   if (url.startsWith("/api/events/summary")) return body({ windowDays: 7, total: 0, traces: 0, orphaned: 0, bySource: {}, byType: {} });

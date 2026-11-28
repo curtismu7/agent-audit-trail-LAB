@@ -14,7 +14,7 @@ function route(url, init) {
   calls.push([init?.method || "GET", url]);
   const body = (o, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => o });
   if (url === "/api/health") return body({ state: "ready" });
-  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "Live mode is not available in this app: no live audit source (server answer).", modes: { mock: true, live: false }, liveRefusal: "Live mode is not available in this app: no live audit source (from the server).", banner: "SIMULATION, MOCK mode: from the server", retentionDays: 7, events: 5, version: "0.1.0" });
+  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "Live mode is not available in this app: no live audit source (server answer).", modes: { mock: true, live: false }, liveRefusal: "Live mode is not available in this app: no live audit source (from the server).", retentionDays: 7, events: 5, version: "0.1.0" });
   if (url.startsWith("/api/diagram")) return body({ names: ["audit-flow"], diagram: diagramFixture() });
   if (url === "/api/scenarios") return body(SCEN);
   if (url.endsWith("/run")) return body({ traceId: "a".repeat(32), focusEventId: "ev-1", eventIds: ["ev-1", "ev-2"] });
@@ -85,11 +85,11 @@ describe("App", () => {
     await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
     const modal = screen.getByTestId("mode-modal");
     expect(modal).toHaveTextContent(/REAL/);
-    expect(modal).toHaveTextContent(/Privilege gateway check calls your live gateway/);
+    expect(modal).toHaveTextContent(/Real here only turns on the Privilege gateway check, which calls your live gateway/);
     expect(modal).toHaveTextContent(/audit events and tokens stay synthetic and seeded/);
     expect(modal).toHaveTextContent(/UNVERIFIED/);
   });
-  it("a lab that answers Real on load shows MOCK until /api/info answers, then REAL (the first mode never blocks the second)", async () => {
+  it("a lab that answers Real on load shows no modal until /api/info answers, then REAL (never a wrong MOCK first)", async () => {
     sessionStorage.clear();
     let answer;
     const held = new Promise((r) => { answer = r; });
@@ -97,10 +97,26 @@ describe("App", () => {
       ? held.then(() => ({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) }))
       : route(url, init)));
     render(<App />);
-    expect((await screen.findByTestId("mode-modal")).dataset.mode).toBe("mock");
+    await screen.findByRole("navigation", { name: "Views" });
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     answer();
     await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/REAL/);
+  });
+  it("when /api/info fails there is no modal (the mode is not known, so nothing is claimed)", async () => {
+    sessionStorage.clear();
+    globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.reject(new Error("down")) : route(url, init)));
+    render(<App />);
+    await screen.findByRole("navigation", { name: "Views" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+  it("the modal remembers Got it under this lab's own key (aat-mode), not the shared default", async () => {
+    sessionStorage.clear();
+    render(<App />);
+    await userEvent.click(await screen.findByTestId("mode-modal-ok"));
+    expect(sessionStorage.getItem("aat-mode-seen-mock")).toBe("1");
+    expect(sessionStorage.getItem("mode-modal-seen-mock")).toBeNull();
   });
   it("Escape closes the modal and focus starts on Got it", async () => {
     sessionStorage.clear();
@@ -132,7 +148,7 @@ describe("App", () => {
     expect([...ids][0]).toMatch(/^ws-[0-9a-f]{16}$|^default$/);
   });
   it("customer branding changes the heading", async () => {
-    globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", banner: "SIMULATION, MOCK mode: shared", retentionDays: 7, events: 1, version: "0.1.0", customer: { brand: { title: "Acme Audit" } } }) }) : route(url, init)));
+    globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", retentionDays: 7, events: 1, version: "0.1.0", customer: { brand: { title: "Acme Audit" } } }) }) : route(url, init)));
     render(<App />);
     await screen.findByTestId("version");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Acme Audit");
@@ -160,7 +176,7 @@ describe("App", () => {
         expect(JSON.parse(init.body)).toEqual({ source: "real" });
         return Promise.resolve({ ok: true, status: 200, json: async () => ({ source: "real", realAvailable: true }) });
       }
-      if (url === "/api/info") return Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, banner: "SIMULATION, REAL mode: live tenant", retentionDays: 7, events: 5, version: "0.1.0" }) });
+      if (url === "/api/info") return Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) });
       return route(url, init);
     });
     render(<App />);
@@ -174,7 +190,7 @@ describe("App", () => {
     globalThis.fetch = vi.fn((url, init) => (url === "/api/mode" && init?.method === "POST"
       ? Promise.resolve({ ok: false, status: 409, json: async () => ({ error: "real_not_available", source: "mock", realAvailable: false, realReason: "This lab is mock only.", message: "This lab is mock only." }) })
       : url === "/api/info"
-        ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", source: "mock", realAvailable: true, banner: "SIMULATION, MOCK mode: from the server", retentionDays: 7, events: 5, version: "0.1.0" }) })
+        ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", source: "mock", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) })
         : route(url, init)));
     render(<App />);
     await screen.findByTestId("version");
@@ -188,7 +204,7 @@ describe("App", () => {
     render(<App />);
     await waitFor(() => expect(screen.getByTestId("mode-select")).toBeInTheDocument());
     expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toBeDisabled();
-    expect(screen.getByTestId("mode-modal")).toHaveTextContent(/MOCK/);
+    expect(screen.queryByTestId("mode-modal")).toBeNull(); // the mode is not known, so no MOCK is claimed
   });
   it("keeps the mode header in presenter mode", async () => {
     render(<App />);
@@ -199,6 +215,7 @@ describe("App", () => {
     expect(screen.getByTestId("app")).not.toHaveClass("app--presenter");
   });
   it("P toggles presenter mode and Escape leaves it; the mode header stays; modifier keys, held keys and typing are ignored", async () => {
+    sessionStorage.setItem("aat-mode-seen-mock", "1"); // the open modal would swallow every key
     render(<App />);
     await screen.findByTestId("version");
     const app = screen.getByTestId("app");
