@@ -77,6 +77,15 @@ try {
 
   await page.goto(`${base}/`);
   await page.getByTestId('mode-badge').waitFor();
+  // The Real-or-mock modal opens the page: MOCK, one short line, and it must be closed before anything else is clicked (its backdrop covers the page).
+  await page.getByTestId('mode-modal').waitFor();
+  const modalText = await page.getByTestId('mode-modal').innerText();
+  check(/MOCK/.test(modalText) && /synthetic and seeded/.test(modalText) && /UNVERIFIED/.test(modalText) && (await page.getByTestId('mode-modal').getAttribute('data-mode')) === 'mock', 'the page opens on a MOCK modal that says the events are synthetic and the retention figure UNVERIFIED');
+  check(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')) === 'mode-modal-ok', 'focus lands on Got it');
+  await shot('0-mode-modal');
+  await page.getByTestId('mode-modal-ok').click();
+  check((await page.getByTestId('mode-modal').count()) === 0, 'Got it closes the modal');
+  check((await page.getByTestId('sim-banner').count()) === 0 && (await page.locator('.banner').count()) === 0, 'no simulation banner on the page');
   check((await page.getByTestId('mode-badge').innerText()).includes('DEMO'), 'header shows the DEMO badge');
   check(/mock/i.test(await page.getByTestId('mode-header').innerText()), 'mode header says mock');
   const csp = (await (await fetch(`${base}/`)).headers.get('content-security-policy')) || '';
@@ -105,17 +114,18 @@ try {
   const modeRes = { status: modeReq.status(), body: await modeReq.json() };
   check(modeRes.status === 409 && modeRes.body.source === 'mock' && modeRes.body.realAvailable === false, 'POST /api/mode {source:"real"} answers 409 and the server stays mock');
   check((await page.getByTestId('mode-select').inputValue()) === 'mock' && /mock/i.test(await page.getByTestId('mode-header').innerText()), 'the page stays in mock mode');
-  check(/MOCK mode/.test(await page.getByTestId('sim-banner').innerText()) && (await page.getByTestId('sim-banner').getAttribute('data-state')) === 'mock', 'the banner says MOCK mode');
   await page.getByTestId('mode-select').selectOption('mock');
   check((await page.getByTestId('mode-select').inputValue()) === 'mock' && !(await page.getByTestId('live-note').isVisible()), 'selecting Mock keeps mock and shows no message');
 
-  // The simulation banner is on every tab.
-  for (const t of TABS) { await tab(t); check(await page.getByTestId('sim-banner').isVisible() && /SIMULATION/.test(await page.getByTestId('sim-banner').innerText()) && /MOCK mode/.test(await page.getByTestId('sim-banner').innerText()), `simulation banner (with the mode) visible on the ${t} tab`); }
+  // No simulation banner on any tab; the mode header says mock instead.
+  for (const t of TABS) { await tab(t); check((await page.getByTestId('sim-banner').count()) === 0 && /mock/i.test(await page.getByTestId('mode-header').innerText()), `no simulation banner, mode header says mock, on the ${t} tab`); }
   await tab('Story');
 
   // Keyboard only: skip link, then Tab to Run, Enter on the default scenario.
   await page.goto(`${base}/`);
   await page.getByTestId('mode-badge').waitFor();
+  await page.getByTestId('app').waitFor();
+  check((await page.getByTestId('mode-modal').count()) === 0, 'a reload in the same browser session does not bring the modal back');
   await page.keyboard.press('Tab');
   check((await active()).includes('Skip to content'), 'first Tab stop is the skip link');
   let reached = false;
@@ -281,15 +291,15 @@ try {
   await page.getByTestId('verdict-live store').waitFor();
   check(/verified/.test(await page.getByTestId('verdict-live store').innerText()), 'after Reset the new chain verifies');
 
-  // Presenter mode keeps the banner.
+  // Presenter mode keeps the mode header.
   await tab('Story');
   await page.getByTestId('presenter').click();
-  check(await page.locator('.app.app--presenter').count() === 1 && await page.getByTestId('sim-banner').isVisible() && await page.getByTestId('mode-header').isVisible(), 'presenter mode on (button), simulation banner and mode still visible');
+  check(await page.locator('.app.app--presenter').count() === 1 && await page.getByTestId('mode-header').isVisible(), 'presenter mode on (button), mode header still visible');
   await shot('7-presenter-light');
   await page.getByTestId('presenter').click();
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('p');
-  check(await page.locator('.app--presenter').count() === 1 && await page.getByTestId('sim-banner').isVisible(), 'P turns presenter mode on and the banner stays');
+  check(await page.locator('.app--presenter').count() === 1 && await page.getByTestId('mode-header').isVisible(), 'P turns presenter mode on and the mode header stays');
   await page.keyboard.press('Escape');
   check(await page.locator('.app--presenter').count() === 0, 'Escape leaves presenter mode');
   await page.keyboard.press('Control+p'); await page.keyboard.press('Meta+p'); await page.keyboard.press('Alt+p');
@@ -321,18 +331,18 @@ try {
     for (const t of TABS) {
       await tab(t); await sleep(300);
       check(await noScroll(), `no horizontal page scroll at 375px (${t}, ${theme})`);
-      check(await page.getByTestId('sim-banner').isVisible() && await page.getByTestId('mode-select').isVisible(), `banner and Mock | Real control visible at 375px (${t}, ${theme})`);
+      check(await page.getByTestId('mode-select').isVisible(), `Mock | Real control visible at 375px (${t}, ${theme})`);
     }
     // The Scenario and Cast selects stay inside the picker card (they once ran a few px past its border).
     check(await page.locator('.picker select').evaluateAll((els) => els.every((el) => { const c = el.closest('.card').getBoundingClientRect(); return el.getBoundingClientRect().right <= c.right + 0.5; })), `the Scenario and Cast selects stay inside the card at 375px (${theme})`);
-    // At 375px the diagram sits in a sideways-scrolling region at a readable size, and the banner is a labelled landmark.
+    // At 375px the diagram sits in a sideways-scrolling region at a readable size.
     await tab('Diagram');
     const box = await page.locator('.flow-wrap').evaluate((el) => el.getBoundingClientRect().width);
     check(box >= 880, `diagram keeps a readable width at 375px (${Math.round(box)}px, scrolls sideways) (${theme})`);
     check(await page.locator('.flow-scroll').evaluate((el) => el.scrollWidth > el.clientWidth), `the diagram region scrolls sideways at 375px (${theme})`);
     const ov = await page.evaluate(overlapSource);
     check(ov.overlaps.length === 0 && ov.duplicates.length === 0 && ov.nodeHits.length === 0, `diagram labels do not overlap at 375px (${theme}) ${JSON.stringify({ labels: ov.labels, overlaps: ov.overlaps.length, nodeHits: ov.nodeHits.length })}`);
-    check((await page.getByRole('region', { name: 'Simulation notice' }).count()) === 1, 'the simulation banner is a labelled landmark');
+    check((await page.getByRole('region', { name: 'Simulation notice' }).count()) === 0, 'no simulation banner landmark');
     await tab('Story'); await shot(`phone-story-${theme}`);
     await tab('Diagram'); await shot(`phone-diagram-${theme}`);
   }

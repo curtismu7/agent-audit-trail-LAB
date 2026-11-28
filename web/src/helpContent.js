@@ -4,13 +4,13 @@ export const HELP_SECTIONS = [
     heading: "What this lab is",
     body: [
       "Agent Audit Trail answers one question: who did what through which agent? Six mock sources disagree on field names and shapes; this lab joins them into one timeline, shows the gaps, and proves the store is tamper-evident.",
-      "The banner says it plainly: SIMULATION, MOCK mode. Every event is synthetic and seeded. No tenant, no network, no credentials. Tokens shown are mock-issued claims."
+      "The MOCK modal says it plainly when the page opens: every event is synthetic and seeded. No tenant, no network, no credentials. Tokens shown are mock-issued claims."
     ]
   },
   {
     heading: "What was measured, and what was not",
     body: [
-      "The ~7-day retention figure comes from a demo environment observation. It is UNVERIFIED against product documentation — the badge next to the banner says so, and so should you.",
+      "The ~7-day retention figure comes from a demo environment observation. It is UNVERIFIED against product documentation — the UNVERIFIED badges on the Events, Retention and Tools tabs say so, and so should you.",
       "Everything else (the join logic, the hash chain, the tamper detection) is this lab's own working code, not a claim about any product."
     ]
   },
