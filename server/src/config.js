@@ -17,6 +17,7 @@ export const DEFAULT_CUSTOMER = Object.freeze({
 // app's MODE must not switch this one.
 export const MODES = ['mock', 'live'];
 export const LIVE_REFUSAL = 'Real is not configured: set AAT_GW_URL, AAT_GW_APPS and at least one AAT_GW_KEY_<NAME> in the shared settings file (~/Development/.env, or STANDALONE_ENV). Mock keeps working.';
+export const NO_REAL = 'Real is not available: the served app is Mock only, so the Privilege gateway check is not offered. Everything shown is synthetic and seeded.';
 export function modeFrom(env = process.env) {
   const raw = env.AAT_LAB_MODE;
   const m = raw === undefined || raw === '' ? 'mock' : raw;

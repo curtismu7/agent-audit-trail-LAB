@@ -58,7 +58,8 @@ describe("App", () => {
     expect(modal).toHaveAttribute("data-mode", "mock");
     expect(modal).toHaveTextContent(/MOCK/);
     expect(modal).toHaveTextContent(/synthetic and seeded/);
-    expect(modal).toHaveTextContent(/The one exception is the Privilege gateway card/);
+    expect(modal).toHaveTextContent(/nothing leaves this machine/);
+    expect(modal).not.toHaveTextContent(/gateway/i);
     expect(modal).toHaveTextContent(/mock-issued/);
     expect(modal).toHaveTextContent(/retention figure \(about 7 days\) is UNVERIFIED/);
     expect(modal.querySelectorAll("p")).toHaveLength(1);

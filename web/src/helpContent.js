@@ -4,7 +4,7 @@ export const HELP_SECTIONS = [
     heading: "What this lab is",
     body: [
       "Agent Audit Trail answers one question: who did what through which agent? Six mock sources disagree on field names and shapes; this lab joins them into one timeline, shows the gaps, and proves the store is tamper-evident.",
-      "The MOCK modal says it plainly when the page opens: every event is synthetic and seeded. No tenant and no credentials. The one exception is the Privilege gateway card, which can call a configured gateway. Tokens shown are mock-issued claims."
+      "The MOCK modal says it plainly when the page opens: every event is synthetic and seeded. No tenant, no credentials and no network call. Tokens shown are mock-issued claims."
     ]
   },
   {

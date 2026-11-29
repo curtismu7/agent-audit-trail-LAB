@@ -254,7 +254,7 @@ export default function App() {
         storageKey="aat-mode"
         mode={info ? source : null}
         lines={{
-          mock: `Every event here is synthetic and seeded, every token shown is mock-issued, and the retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED. The one exception is the Privilege gateway card: with a gateway configured and Real pressed, it calls that gateway with an agent key, though the page stays on Mock.`,
+          mock: `Every event here is synthetic and seeded, every token shown is mock-issued, and nothing leaves this machine. The retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED.`,
           real: `Real here only turns on the Privilege gateway check, which calls your live gateway with an agent key. The audit events and tokens stay synthetic and seeded, and the retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED.`,
         }}
       />

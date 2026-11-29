@@ -20,16 +20,16 @@ test('info states the simulation, the retention provenance and the cap', async (
   const r = await get('/api/info');
   assert.equal(r.json.mode, 'mock'); assert.equal(r.json.simulated, true);
   // Rule 19: the mode view the toggle reads.
-  assert.equal(r.json.source, 'mock'); assert.equal(r.json.realAvailable, Boolean(process.env.AAT_GW_URL)); assert.match(r.json.realReason, /not configured/i);
+  assert.equal(r.json.source, 'mock'); assert.equal(r.json.realAvailable, false); assert.match(r.json.realReason, /Mock only/);
   assert.equal('banner' in r.json, false); assert.match(r.json.retentionProvenance, /UNVERIFIED/); assert.equal(r.json.retentionDays, 7);
 });
 
 test('rule 19: POST /api/mode takes exactly {source}, refuses mock→real with 409 and a clear reason, and real→mock stays mock', async () => {
   const refused = await post('/api/mode', { source: 'real' });
   assert.equal(refused.status, 409);
-  assert.equal(refused.json.error, 'real_not_available');
+  assert.equal(refused.json.error, 'mock_mode');
   assert.equal(refused.json.realAvailable, false);
-  assert.match(refused.json.realReason, /not configured/i);
+  assert.match(refused.json.realReason, /Mock only/);
   assert.equal(refused.json.source, 'mock');
   const stay = await post('/api/mode', { source: 'mock' });
   assert.equal(stay.status, 200);
@@ -234,23 +234,5 @@ test('GET /api/shelf is reachable without a web build and reads SHELF_URL; POST 
     assert.notEqual((await post('/api/shelf', {})).status, 200);
   } finally {
     if (prev === undefined) delete process.env.SHELF_URL; else process.env.SHELF_URL = prev;
-  }
-});
-
-// Known gap, pinned so it cannot change unnoticed: the real server never reports Real. POST /api/mode accepts
-// "real" when a gateway is configured but keeps no state, so /api/info still answers source "mock" and the page's
-// REAL modal line cannot appear from this server. Real here is only the gateway-check card (POST /api/gateway-check).
-test('real server: with a gateway configured, POST /api/mode real answers 200 but /api/info still says mock', async () => {
-  const keys = ['AAT_GW_URL', 'AAT_GW_APPS', 'AAT_GW_KEY_LAB_AGENT'];
-  const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
-  Object.assign(process.env, { AAT_GW_URL: 'https://gateway.example', AAT_GW_APPS: 'lab-banking-limited', AAT_GW_KEY_LAB_AGENT: 'test-key-not-a-secret' });
-  try {
-    assert.equal((await get('/api/info')).json.realAvailable, true);
-    const sw = await post('/api/mode', { source: 'real' });
-    assert.equal(sw.status, 200); assert.equal(sw.json.source, 'real');
-    const info = (await get('/api/info')).json;
-    assert.equal(info.source, 'mock'); assert.equal(info.realAvailable, true);
-  } finally {
-    for (const k of keys) { if (prev[k] === undefined) delete process.env[k]; else process.env[k] = prev[k]; }
   }
 });
