@@ -2,7 +2,7 @@
 
 ## What this app is not
 
-It is a simulation. There is no tenant, no network call, no credential and no real audit product. All events come from a seeded generator
+It is a simulation. There is no tenant, no credential and no real audit product, and no network call except the optional Privilege gateway check (README, Real mode). All events come from a seeded generator
 (`server/src/scenarios.js`, `server/src/sources.js`) using a fictional cast (`server/src/cast.js`) and `.example` hosts. Tokens shown in
 events are claim sets labelled `MOCK-ISSUED claims, not a real credential`; no real secret exists in this app. Raw values are visible on
 purpose (this is education).
