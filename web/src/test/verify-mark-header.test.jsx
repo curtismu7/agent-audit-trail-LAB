@@ -18,7 +18,7 @@ function stub(shelf) {
     if (url === "/api/shelf") { shelfRequests.push(init); return body(shelf); }
     if (url === "/api/health") return body({ state: "ready" });
     if (url === "/api/chain/verify") return body({ ok: true, length: 5, headSeq: 5, headHash: "ab".repeat(32) });
-    if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "mock only", modes: { mock: true, live: false }, banner: "SIMULATION, MOCK mode: from the server", retentionDays: 7, events: 5 });
+    if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "mock only", modes: { mock: true, live: false }, retentionDays: 7, events: 5 });
     if (url.startsWith("/api/diagram")) return body({ names: ["audit-flow"], diagram: diagramFixture() });
     if (url === "/api/scenarios") return body({ scenarios: [{ id: "normal-purchase", title: "Normal purchase", story: "S", lesson: "L" }] });
     if (url.startsWith("/api/events/summary")) return body({ windowDays: 7, total: 0, traces: 0, orphaned: 0, bySource: {}, byType: {} });

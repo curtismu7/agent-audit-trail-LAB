@@ -2,7 +2,7 @@
 
 ## What this app is not
 
-It is a simulation. There is no tenant, no network call, no credential and no real audit product. All events come from a seeded generator
+It is a simulation. There is no tenant, no credential and no real audit product, and no network call. The Privilege gateway check (README, Real mode) is not reachable in the served app: it answers 409 `mock_mode`. All events come from a seeded generator
 (`server/src/scenarios.js`, `server/src/sources.js`) using a fictional cast (`server/src/cast.js`) and `.example` hosts. Tokens shown in
 events are claim sets labelled `MOCK-ISSUED claims, not a real credential`; no real secret exists in this app. Raw values are visible on
 purpose (this is education).
@@ -24,7 +24,7 @@ states it carries the UNVERIFIED note (tool descriptions, clamp notes, `/api/inf
 
 - Binds `127.0.0.1` only. The container binds `0.0.0.0` inside, via `AUDIT_TRAIL_BIND`, and Docker publishes `127.0.0.1` only (`scripts/compose.test.mjs` pins it).
 - Only ports 6600-6649 are used. `GET /api/health` is the only thing a shelf needs.
-- No outbound connection exists. The server installs a runtime netguard before anything else (`server/src/netguard.js`): every non-loopback fetch, TCP connect, DNS lookup and resolve, UDP send and UDP connect is refused and recorded. It has a self-test (run by `npm run doctor`) and a test that a whole run of the app makes zero attempts.
+- No outbound connection exists. The server installs a runtime netguard before anything else (`server/src/netguard.js`): every non-loopback fetch, TCP connect, DNS lookup and resolve, UDP send and UDP connect is refused and recorded. It has a self-test (run by `npm run doctor`) and a test that a whole run of the app makes zero attempts. The two routes that could reach a gateway (`POST /api/mode` real, `POST /api/gateway-check`) answer 409 `mock_mode` in the served app before any settings are read or the netguard is opened to an origin, even with `AAT_GW_*` set (`server/test/modeGate.test.js`, under the real `installNetguard()`).
 - Settings come only from the one shared file (`~/Development/.env`, or `STANDALONE_ENV`), read with `util.parseEnv`; the app takes one optional key, `AAT_LAB_MODE`, and no other key from the file ever enters the environment. There is no per-app `.env` loader. `AAT_LAB_MODE=live` is refused at start with an honest message: this app has no live audit source.
 - Strict Host check (421 for anything not loopback), Origin and Sec-Fetch-Site guard on every non-read route, JSON-only bodies (415 otherwise), small body limits (2 kB REST, 8 kB MCP).
 - No credential header is accepted (Authorization, Proxy-Authorization, X-Api-Key): the request is refused with 400, not ignored. Cookie headers are not checked and never read.

@@ -10,7 +10,7 @@ Catalog D17 is the id this app carried in the standalone plan before it moved to
 
 ## What is simulated
 
-**Mock mode (the only mode, and the default).** Everything runs offline in one process. Events from six sources (identity provider, token service, gateway, policy engine, human approval, kill switch) are seeded and synthetic, every host is `.example`, every token shown is mock-issued and labelled so. They are normalized to one envelope, kept in an HMAC hash-chained store, queried through three read-only audit tools (REST and MCP JSON-RPC), and joined by correlation ids into a timeline with a plain-English sentence: the human, the agent acting for them (the delegation chain, from the `act` claim), the tool, the decision and the outcome. Gaps and orphans are made visible instead of papered over. The simulation banner on every tab says so.
+**Mock mode (the default; the audit data is always mock).** Everything runs offline in one process. Events from six sources (identity provider, token service, gateway, policy engine, human approval, kill switch) are seeded and synthetic, every host is `.example`, every token shown is mock-issued and labelled so. They are normalized to one envelope, kept in an HMAC hash-chained store, queried through three read-only audit tools (REST and MCP JSON-RPC), and joined by correlation ids into a timeline with a plain-English sentence: the human, the agent acting for them (the delegation chain, from the `act` claim), the tool, the decision and the outcome. Gaps and orphans are made visible instead of papered over. The page opens on a MOCK modal (one short line and a Got it button, shown once per browser session; Escape also closes it) that says so. See Real mode below for the one thing a gateway would add if the server ever ran in Real.
 
 **Live mode (not available).** There is no live audit source to connect to. The header **Live** button is there on every page, and it says so: pressing it shows why Live is not available and the page stays in mock mode. `AAT_LAB_MODE=live` in the settings file is refused at start with the same message.
 
@@ -66,7 +66,7 @@ Other variables: `VITE_PORT` (Vite dev server, default 6610, `npm run dev --work
 
 ## Mock and live modes
 
-The header has a **Mock / Live** toggle on every page, and the banner and the `mode: mock` chip show the mode. Mock is seeded, in-process data: scenarios append fresh synthetic events, the tamper demo works on a copy, Reset rebuilds the store. Live is refused as described above: nothing changes when you press it except the message.
+The header has a **Mock / Live** toggle on every page, and the opening modal and the `mode: mock` chip show the mode. Mock is seeded, in-process data: scenarios append fresh synthetic events, the tamper demo works on a copy, Reset rebuilds the store. Live is refused as described above: nothing changes when you press it except the message.
 
 ## Health, doctor and reset
 
@@ -75,7 +75,7 @@ npm run doctor   # Node 26, bind, mode, shared settings file, diagram data, port
 npm run reset    # rebuilds the seeded store and hash chain of a running server
 ```
 
-`GET /api/health` returns `demo-health/1`. `npm run reset` (optionally `AUDIT_TRAIL_WORKSPACE=<id>` and `--vertical=banking`) and `POST /api/reset` reset the server state. The header **Reset** button does the same and also puts the diagram boxes back where they started (box positions live in the page). The workspace id comes in `X-Workspace-Id` (1-32 characters of a-z, 0-9, hyphen; default `default`); each browser tab sends its own, at most 50 workspaces are held in memory, least recently used dropped. Presenter mode: press `P` (Escape leaves; a chord with Ctrl, Meta or Alt, a held key, and typing into a field are ignored) or use the header button; it enlarges text and hides secondary detail, and the simulation banner stays. The talk track is generated from data (`npm run talk-track` writes `docs/talk-track.md` from `content/talk-track.json`; a test fails if they drift).
+`GET /api/health` returns `demo-health/1`. `npm run reset` (optionally `AUDIT_TRAIL_WORKSPACE=<id>` and `--vertical=banking`) and `POST /api/reset` reset the server state. The header **Reset** button does the same and also puts the diagram boxes back where they started (box positions live in the page). The workspace id comes in `X-Workspace-Id` (1-32 characters of a-z, 0-9, hyphen; default `default`); each browser tab sends its own, at most 50 workspaces are held in memory, least recently used dropped. Presenter mode: press `P` (Escape leaves; a chord with Ctrl, Meta or Alt, a held key, and typing into a field are ignored) or use the header button; it enlarges text and hides secondary detail, and the mode chip stays. The talk track is generated from data (`npm run talk-track` writes `docs/talk-track.md` from `content/talk-track.json`; a test fails if they drift).
 
 ## Docker (optional)
 
@@ -93,7 +93,7 @@ npm test    # server (node --test test/*.test.js), web (vitest), scripts
 
 The shared checks are run by hand, because the scripts are not shipped into this repo's CI: `bash <AI-DEMO-Standalone>/scripts/check-drift.sh .`, `bash <AI-DEMO-Standalone>/scripts/check-css.sh .` and `node <demo-kit-base>/scripts/conformance.mjs . --new` (it reports two advisory rule 18 warnings on purpose: the SE k8s build is deferred). `npm run e2e` drives the built UI in a real browser (Playwright, Chromium; it is also a CI job, and it needs nothing outside this repo); `npm run mutation-check` breaks key behaviours on a temporary copy and expects the tests to fail (slow, not part of `npm test`).
 
-On Node 26: 234 tests pass (157 server, 35 web, 42 scripts).
+On Node 26: 303 tests pass (160 server, 98 web, 45 scripts), 1 server test skipped.
 
 ## Troubleshooting
 
@@ -113,7 +113,7 @@ On Node 26: 234 tests pass (157 server, 35 web, 42 scripts).
 
 ### The UI
 
-Six tabs, a simulation banner and a `mode: mock` header on every one, a DEMO badge, dark and light themes (no purple), usable at 375px:
+Six tabs, a `mode: mock` header on every one (and a MOCK modal on opening), a DEMO badge, dark and light themes (no purple), usable at 375px:
 
 - **Story**: scenario picker and Run. Shows the plain-English "who did what through which agent" sentence, the delegation chain drawn as human -> agent hop(s) -> tool, the facts with the event ids they came from, the hops present or missing, and the per-action timeline with ORPHAN and gap markers and a `session-inferred` label on links that are inference, not proof.
 - **Events**: search (source, type, agent, human, tool, decision, trace, session, orphaned, days, page size) with cursor pagination, the summary counts, and a raw event viewer: the normalized envelope next to the source's own record. Hidden characters show as `[U+XXXX]`; token events carry a MOCK-ISSUED badge.
@@ -209,3 +209,5 @@ page) — one live `tools/list` through the Agentic App with the key, then one `
 tool no policy grants, so you see the gateway's own refusal shape. The gateway's words come
 back unaltered (keys scrubbed). Settings keys: `AAT_GW_URL`, `AAT_GW_APPS`,
 `AAT_GW_KEY_<NAME>` (optional `AAT_GW_VERSION`).
+
+**What is reachable today: nothing of the above.** The served app is Mock only: `GET /api/info` always answers `source: "mock"` and `realAvailable: false` (so the Real option is disabled and the card shows that reason instead of calling), and `POST /api/mode` real and `POST /api/gateway-check` answer 409 `mock_mode` before any settings are read, any netguard origin is opened or any socket is tried, even when the `AAT_GW_*` settings exist. Only a test starts the server in the real mode (`startHttpServer({ source: 'real' })`), where the gateway check works as described; the audit events, tokens and retention figure stay synthetic and seeded in Real too. `server/test/modeGate.test.js` pins both.

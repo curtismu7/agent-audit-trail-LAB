@@ -7,7 +7,6 @@ import ReturnLink from "./return-link/ReturnLink.jsx";
 import { workspaceId } from "./lib/api.js";
 import { getDiagram, getEvent, getHealth, getInfo, getJoin, getMode, getScenarios, postMode, postReset, runScenario, searchEvents, verifyChain } from "./lib/api.js";
 import { plural, safe } from "./lib/format.js";
-import { UnverifiedBadge } from "./components/Badges.jsx";
 import EventsTab from "./components/EventsTab.jsx";
 import Flow, { startPositions } from "./components/Flow.jsx";
 import IntegrityTab from "./components/IntegrityTab.jsx";
@@ -19,6 +18,7 @@ import WhoPanel from "./components/WhoPanel.jsx";
 import PrivilegeCheck from "./privilege-check/PrivilegeCheck.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import { HELP_SECTIONS } from "./helpContent";
 import talkTrackData from "../../content/talk-track.json";
 
@@ -27,7 +27,6 @@ const initialTheme = () => {
   return ["auto", "light", "dark"].includes(t) ? t : "auto";
 };
 const initialFont = () => { const f = safe(() => localStorage.getItem("aat.font"), null); return ["S", "M", "L"].includes(f) ? f : "M"; };
-const FALLBACK_BANNER = "SIMULATION, MOCK mode: every event here is synthetic and seeded. No tenant, no network, no credentials. Tokens shown are mock-issued claims.";
 const FALLBACK_LIVE_REFUSAL = "Live mode is not available in this app: it has no live audit source to connect to, and everything shown is a seeded mock. The page stays in mock mode.";
 const TABS = [["story", "Story"], ["events", "Events"], ["retention", "Retention"], ["tools", "Tools"], ["integrity", "Integrity"], ["diagram", "Diagram"]];
 const isTyping = (t) => !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
@@ -202,11 +201,6 @@ export default function App() {
         </TopMenu>
       </header>
       <main id="main" tabIndex={-1} className="page">
-        <section className="banner" data-state="mock" aria-label="Simulation notice" data-testid="sim-banner">
-          <strong>SIMULATION, MOCK mode:</strong>{" "}
-          <span>{(info?.banner || FALLBACK_BANNER).replace(/^SIMULATION, MOCK mode:\s*/, "")}</span>{" "}
-          <UnverifiedBadge>retention ~{info?.retentionDays ?? 7} days UNVERIFIED</UnverifiedBadge>
-        </section>
         <ReturnLink app="agent-audit-trail" />
         {health?.unreachable && <p className="notice" role="alert">Cannot reach the API. Is the server running?</p>}
         {health && !health.unreachable && health.state !== "ready" && <p className="notice" role="alert">Server health is {health.state}. Run <code>npm run doctor</code>.</p>}
@@ -256,6 +250,14 @@ export default function App() {
         </div>}
         {tab !== "diagram" && <Story active={-1} />}
       </main>
+      <ModeModal
+        storageKey="aat-mode"
+        mode={info ? source : null}
+        lines={{
+          mock: `Every event here is synthetic and seeded, every token shown is mock-issued, and nothing leaves this machine. The retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED.`,
+          real: `Real here only turns on the Privilege gateway check, which calls your live gateway with an agent key. The audit events and tokens stay synthetic and seeded, and the retention figure (about ${info?.retentionDays ?? 7} days) is UNVERIFIED.`,
+        }}
+      />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agent-audit-trail-LAB#readme" />
       <TalkTrackDialog
         isOpen={talkOpen}

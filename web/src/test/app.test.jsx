@@ -14,7 +14,7 @@ function route(url, init) {
   calls.push([init?.method || "GET", url]);
   const body = (o, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => o });
   if (url === "/api/health") return body({ state: "ready" });
-  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "Live mode is not available in this app: no live audit source (server answer).", modes: { mock: true, live: false }, liveRefusal: "Live mode is not available in this app: no live audit source (from the server).", banner: "SIMULATION, MOCK mode: from the server", retentionDays: 7, events: 5 });
+  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "Live mode is not available in this app: no live audit source (server answer).", modes: { mock: true, live: false }, liveRefusal: "Live mode is not available in this app: no live audit source (from the server).", retentionDays: 7, events: 5, version: "0.1.0" });
   if (url.startsWith("/api/diagram")) return body({ names: ["audit-flow"], diagram: diagramFixture() });
   if (url === "/api/scenarios") return body(SCEN);
   if (url.endsWith("/run")) return body({ traceId: "a".repeat(32), focusEventId: "ev-1", eventIds: ["ev-1", "ev-2"] });
@@ -30,28 +30,106 @@ function route(url, init) {
   if (url === "/mcp") return body({ jsonrpc: "2.0", id: 1, result: { tools: ["search_audit_activities", "get_audit_activity", "audit_summary"].map((name) => ({ name, description: "d. more" })) } });
   return body({ error: "nope" }, 404);
 }
-beforeEach(() => { calls.length = 0; setJsonView("form"); globalThis.fetch = vi.fn(route); });
+beforeEach(() => { calls.length = 0; sessionStorage.clear(); setJsonView("form"); globalThis.fetch = vi.fn(route); });
 afterEach(() => vi.restoreAllMocks());
 
 describe("App", () => {
-  it("shows the simulation banner, DEMO badge and mode header on every tab", async () => {
+  it("shows the DEMO badge and mode header on every tab, and no simulation banner (the Mock modal replaced it)", async () => {
     render(<App />);
-    await screen.findByText(/from the server/);
+    await screen.findByTestId("version");
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("DEMO");
     expect(screen.getByTestId("mode-header")).toHaveTextContent("mock");
     const nav = screen.getByRole("navigation", { name: "Views" });
     for (const name of ["Story", "Events", "Retention", "Tools", "Integrity", "Diagram"]) {
       await userEvent.click(within(nav).getByRole("link", { name }));
       expect(within(nav).getByRole("link", { name })).toHaveAttribute("aria-current", "page"); // shell-nav pill marks the current view
-      expect(screen.getByTestId("sim-banner")).toHaveTextContent(/SIMULATION/);
-      expect(document.querySelector("main").firstElementChild).toBe(screen.getByTestId("sim-banner")); // shell bar first, then main with the banner first
+      expect(screen.queryByTestId("sim-banner")).toBeNull();
+      expect(document.querySelector(".banner")).toBeNull();
+      expect(screen.queryByRole("region", { name: "Simulation notice" })).toBeNull();
+      expect(document.querySelector("main").textContent).not.toMatch(/SIMULATION, MOCK mode/);
     }
     expect(nav.closest("header.shell-bar")).not.toBeNull();
     expect(within(nav).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page")).toHaveLength(1);
   });
+  it("opens on a MOCK modal in one short line (synthetic, no tenant, retention UNVERIFIED); Got it closes it and a reload in the same session does not bring it back", async () => {
+    sessionStorage.clear();
+    const { unmount } = render(<App />);
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal).toHaveAttribute("data-mode", "mock");
+    expect(modal).toHaveTextContent(/MOCK/);
+    expect(modal).toHaveTextContent(/synthetic and seeded/);
+    expect(modal).toHaveTextContent(/nothing leaves this machine/);
+    expect(modal).not.toHaveTextContent(/gateway/i);
+    expect(modal).toHaveTextContent(/mock-issued/);
+    expect(modal).toHaveTextContent(/retention figure \(about 7 days\) is UNVERIFIED/);
+    expect(modal.querySelectorAll("p")).toHaveLength(1);
+    await userEvent.click(screen.getByTestId("mode-modal-ok"));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    unmount();
+    render(<App />);
+    await screen.findByTestId("version");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+  it("the modal comes back saying REAL when the server reports Real, even after MOCK was dismissed, and says the events stay synthetic", async () => {
+    sessionStorage.clear();
+    let source = "mock";
+    globalThis.fetch = vi.fn((url, init) => {
+      if (url === "/api/mode" && init?.method === "POST") { source = "real"; return Promise.resolve({ ok: true, status: 200, json: async () => ({ source: "real", realAvailable: true }) }); }
+      if (url === "/api/info") return Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: source, source, realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) });
+      return route(url, init);
+    });
+    render(<App />);
+    expect((await screen.findByTestId("mode-modal")).dataset.mode).toBe("mock");
+    await userEvent.click(screen.getByTestId("mode-modal-ok"));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    await userEvent.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
+    const modal = screen.getByTestId("mode-modal");
+    expect(modal).toHaveTextContent(/REAL/);
+    expect(modal).toHaveTextContent(/Real here only turns on the Privilege gateway check, which calls your live gateway/);
+    expect(modal).toHaveTextContent(/audit events and tokens stay synthetic and seeded/);
+    expect(modal).toHaveTextContent(/UNVERIFIED/);
+  });
+  it("a lab that answers Real on load shows no modal until /api/info answers, then REAL (never a wrong MOCK first)", async () => {
+    sessionStorage.clear();
+    let answer;
+    const held = new Promise((r) => { answer = r; });
+    globalThis.fetch = vi.fn((url, init) => (url === "/api/info"
+      ? held.then(() => ({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) }))
+      : route(url, init)));
+    render(<App />);
+    await screen.findByRole("navigation", { name: "Views" });
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    answer();
+    await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
+    expect(screen.getByTestId("mode-modal")).toHaveTextContent(/REAL/);
+  });
+  it("when /api/info fails there is no modal (the mode is not known, so nothing is claimed)", async () => {
+    sessionStorage.clear();
+    globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.reject(new Error("down")) : route(url, init)));
+    render(<App />);
+    await screen.findByRole("navigation", { name: "Views" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+  it("the modal remembers Got it under this lab's own key (aat-mode), not the shared default", async () => {
+    sessionStorage.clear();
+    render(<App />);
+    await userEvent.click(await screen.findByTestId("mode-modal-ok"));
+    expect(sessionStorage.getItem("aat-mode-seen-mock")).toBe("1");
+    expect(sessionStorage.getItem("mode-modal-seen-mock")).toBeNull();
+  });
+  it("Escape closes the modal and focus starts on Got it", async () => {
+    sessionStorage.clear();
+    render(<App />);
+    await screen.findByTestId("mode-modal");
+    expect(document.activeElement).toBe(screen.getByTestId("mode-modal-ok"));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
   it("one primary button per view: Run on Story and Retention, the view's own action elsewhere (Run is plain there)", async () => {
     render(<App />);
-    await screen.findByText(/from the server/);
+    await screen.findByTestId("version");
     const nav = screen.getByRole("navigation", { name: "Views" });
     const expected = { Story: "Run", Events: "Search", Retention: "Run", Tools: "Call tool", Integrity: "Verify chain", Diagram: "Simulate" };
     for (const [view, action] of Object.entries(expected)) {
@@ -63,23 +141,22 @@ describe("App", () => {
       if (action !== "Run") expect(screen.getByRole("button", { name: "Run" }), view).not.toHaveClass("primary");
     }
   });
-  it("sends a per-tab workspace id on every request and the banner is a labelled landmark", async () => {
+  it("sends a per-tab workspace id on every request", async () => {
     render(<App />);
-    await screen.findByText(/from the server/);
+    await screen.findByTestId("version");
     const ids = new Set(globalThis.fetch.mock.calls.map(([, init]) => init?.headers?.["X-Workspace-Id"]));
     expect(ids.size).toBe(1);
     expect([...ids][0]).toMatch(/^ws-[0-9a-f]{16}$|^default$/);
-    expect(screen.getByRole("region", { name: "Simulation notice" })).toBe(screen.getByTestId("sim-banner"));
   });
   it("customer branding changes the heading", async () => {
-    globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", banner: "SIMULATION, MOCK mode: shared", retentionDays: 7, events: 1, customer: { brand: { title: "Acme Audit" } } }) }) : route(url, init)));
+    globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", retentionDays: 7, events: 1, version: "0.1.0", customer: { brand: { title: "Acme Audit" } } }) }) : route(url, init)));
     render(<App />);
-    await screen.findByText(/shared/);
+    await screen.findByTestId("version");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Acme Audit");
   });
   it("has a Mock | Real toggle in the header on every tab; Real is disabled because this lab is mock only", async () => {
     render(<App />);
-    await screen.findByText(/from the server/);
+    await screen.findByTestId("version");
     const nav = screen.getByRole("navigation", { name: "Views" });
     for (const name of ["Story", "Events", "Retention", "Tools", "Integrity", "Diagram"]) {
       await userEvent.click(within(nav).getByRole("link", { name }));
@@ -92,8 +169,7 @@ describe("App", () => {
     expect(realOption).toBeDisabled();
     expect(screen.getByTestId("mode-select")).toHaveAccessibleDescription("");
     expect(screen.getByTestId("mode-header")).toHaveTextContent("mock");
-    expect(screen.getByTestId("sim-banner")).toHaveTextContent(/MOCK mode/);
-    expect(screen.getByTestId("sim-banner")).toHaveAttribute("data-state", "mock");
+    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
   });
   it("rule 19: a successful mode switch posts /api/mode and reloads the data", async () => {
     globalThis.fetch = vi.fn((url, init) => {
@@ -101,11 +177,11 @@ describe("App", () => {
         expect(JSON.parse(init.body)).toEqual({ source: "real" });
         return Promise.resolve({ ok: true, status: 200, json: async () => ({ source: "real", realAvailable: true }) });
       }
-      if (url === "/api/info") return Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, banner: "SIMULATION, REAL mode: live tenant", retentionDays: 7, events: 5 }) });
+      if (url === "/api/info") return Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "real", source: "real", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) });
       return route(url, init);
     });
     render(<App />);
-    await screen.findByText(/live tenant/);
+    await screen.findByTestId("version");
     await userEvent.selectOptions(screen.getByTestId("mode-select"), "real");
     await waitFor(() => expect(screen.getByTestId("mode-header")).toHaveTextContent("real"));
     // data reloaded after the switch (the select reflects the server's answer)
@@ -115,38 +191,38 @@ describe("App", () => {
     globalThis.fetch = vi.fn((url, init) => (url === "/api/mode" && init?.method === "POST"
       ? Promise.resolve({ ok: false, status: 409, json: async () => ({ error: "real_not_available", source: "mock", realAvailable: false, realReason: "This lab is mock only.", message: "This lab is mock only." }) })
       : url === "/api/info"
-        ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", source: "mock", realAvailable: true, banner: "SIMULATION, MOCK mode: from the server", retentionDays: 7, events: 5 }) })
+        ? Promise.resolve({ ok: true, status: 200, json: async () => ({ mode: "mock", source: "mock", realAvailable: true, retentionDays: 7, events: 5, version: "0.1.0" }) })
         : route(url, init)));
     render(<App />);
-    await screen.findByText(/from the server/);
+    await screen.findByTestId("version");
     await userEvent.selectOptions(screen.getByTestId("mode-select"), "real");
     await waitFor(() => expect(globalThis.fetch.mock.calls.some(([u, i]) => u === "/api/mode" && i?.method === "POST")).toBe(true));
     expect(screen.getByTestId("mode-header")).toHaveTextContent("mock");
-    expect(screen.getByTestId("sim-banner")).toHaveAttribute("data-state", "mock");
+    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
   });
   it("still keeps Real unavailable when the server cannot be asked", async () => {
     globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.reject(new Error("down")) : route(url, init)));
     render(<App />);
     await waitFor(() => expect(screen.getByTestId("mode-select")).toBeInTheDocument());
     expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toBeDisabled();
-    expect(screen.getByTestId("sim-banner")).toHaveTextContent(/SIMULATION, MOCK mode|MOCK mode/);
+    expect(screen.queryByTestId("mode-modal")).toBeNull(); // the mode is not known, so no MOCK is claimed
   });
-  it("keeps the banner in presenter mode", async () => {
+  it("keeps the mode header in presenter mode", async () => {
     render(<App />);
     await userEvent.click(screen.getByRole("button", { name: "Presenter mode (P)" }));
     expect(screen.getByTestId("app")).toHaveClass("app--presenter");
-    expect(screen.getByTestId("sim-banner")).toBeVisible();
     expect(screen.getByTestId("mode-header")).toBeVisible();
     await userEvent.click(screen.getByTestId("presenter"));
     expect(screen.getByTestId("app")).not.toHaveClass("app--presenter");
   });
-  it("P toggles presenter mode and Escape leaves it; the banner stays; modifier keys, held keys and typing are ignored", async () => {
+  it("P toggles presenter mode and Escape leaves it; the mode header stays; modifier keys, held keys and typing are ignored", async () => {
+    sessionStorage.setItem("aat-mode-seen-mock", "1"); // the open modal would swallow every key
     render(<App />);
-    await screen.findByText(/from the server/);
+    await screen.findByTestId("version");
     const app = screen.getByTestId("app");
     await userEvent.keyboard("p");
     expect(app).toHaveClass("app--presenter");
-    expect(screen.getByTestId("sim-banner")).toBeVisible();
+    expect(screen.getByTestId("mode-header")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     expect(app).not.toHaveClass("app--presenter");
     await userEvent.keyboard("P");

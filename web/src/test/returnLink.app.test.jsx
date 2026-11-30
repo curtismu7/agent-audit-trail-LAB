@@ -13,7 +13,7 @@ import { diagramFixture, joinFixture } from "./fixtures.js";
 function route(url) {
   const body = (o, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => o });
   if (url === "/api/health") return body({ state: "ready" });
-  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "mock only", modes: { mock: true, live: false }, banner: "SIMULATION, MOCK mode: from the server", retentionDays: 7, events: 5 });
+  if (url === "/api/info") return body({ mode: "mock", source: "mock", realAvailable: false, realReason: "mock only", modes: { mock: true, live: false }, retentionDays: 7, events: 5, version: "0.1.0" });
   if (url.startsWith("/api/diagram")) return body({ names: ["audit-flow"], diagram: diagramFixture() });
   if (url === "/api/scenarios") return body({ scenarios: [{ id: "normal-purchase", title: "Normal purchase", story: "S", lesson: "L" }] });
   if (url.startsWith("/api/events/summary")) return body({ windowDays: 7, total: 0, traces: 0, orphaned: 0, bySource: {}, byType: {} });
@@ -36,14 +36,13 @@ describe("return link", () => {
     for (const [h, f] of pins) expect(createHash("sha256").update(fs.readFileSync(path.join(dir, f))).digest("hex"), f).toBe(h);
   });
 
-  it("?from=customer-agent: banner first, strip right below, header Back in the shell bar", async () => {
+  it("?from=customer-agent: strip first in the page, header Back in the shell bar", async () => {
     window.history.replaceState(null, "", "/?from=customer-agent&uc=UC20&vertical=banking");
     render(<App />);
     const note = await screen.findByRole("note", NOTE);
     expect(note.textContent).toContain("UC20");
-    expect(screen.getByTestId("sim-banner").nextElementSibling).toBe(note);
     expect(document.querySelector("header.shell-bar .shell-right button.return-link--header")).not.toBeNull(); // header Back in the shell bar TopMenu
-    expect(document.querySelector("main").firstElementChild).toBe(screen.getByTestId("sim-banner")); // shell bar first, then main with the banner first
+    expect(document.querySelector("main").firstElementChild).toBe(note); // shell bar first, then main with the return strip first (the banner is gone)
     expect(screen.getAllByRole("button", { name: /Back to Customer Agent LAB/ })).toHaveLength(2);
   });
 
@@ -51,7 +50,7 @@ describe("return link", () => {
     for (const q of ["/", "/?from=elsewhere&uc=UC20", "/?from=customer-agent&uc=%3Cb%3E", "/?from=customer-agent&uc=UC20&vertical=a%20b"]) {
       window.history.replaceState(null, "", q);
       render(<App />);
-      await screen.findByText(/from the server/);
+      await screen.findByTestId("version");
       expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull();
       expect(screen.queryByRole("note", NOTE)).toBeNull();
       cleanup();

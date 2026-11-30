@@ -14,7 +14,7 @@ import { allPassed, runChecks as defaultChecks } from './doctor.js';
 import { createMcpRouter } from './mcp.js';
 import { VERTICALS, createRuntime } from './runtime.js';
 import { DEFAULT_WORKSPACE, WORKSPACE_RE, createWorkspaces } from './workspaces.js';
-import { LIVE_REFUSAL, loadCustomer, modeFrom, normalizeCustomer } from './config.js';
+import { LIVE_REFUSAL, NO_REAL, loadCustomer, modeFrom, normalizeCustomer } from './config.js';
 import { readFileSettings, doorConfig, createRealDoor } from './gatewayReal.js';
 import { setAllowedOrigins } from './netguard.js';
 
@@ -63,7 +63,7 @@ function queryArgs(req) {
 }
 const toolStatus = (e) => (e.code === 'not_found' ? 404 : e.code === 'unknown_tool' ? 404 : 400);
 
-export function createApp({ runtime, health = createHealth({ demoId: 'agent-audit-trail-lab', demoName: 'Agent Audit Trail LAB', version: '0.1.0', runChecks: (a) => defaultChecks(a), allPassed }), webDist = null, customer = normalizeCustomer(null), createWorkspaceRuntime = () => createRuntime(), allowedHosts = parseAllowedHosts(), port = serverPort() } = {}) {
+export function createApp({ source = 'mock', runtime, health = createHealth({ demoId: 'agent-audit-trail-lab', demoName: 'Agent Audit Trail LAB', version: '0.1.0', runChecks: (a) => defaultChecks(a), allPassed }), webDist = null, customer = normalizeCustomer(null), createWorkspaceRuntime = () => createRuntime(), allowedHosts = parseAllowedHosts(), port = serverPort() } = {}) {
   const workspaces = createWorkspaces({ defaultRuntime: runtime, create: createWorkspaceRuntime });
   const app = express();
   app.disable('x-powered-by');
@@ -94,12 +94,16 @@ export function createApp({ runtime, health = createHealth({ demoId: 'agent-audi
   api.use('/health', health.router);
   api.use(express.json({ limit: '2kb' }));
 
+  // Rule 19: the served app is Mock only (`source` is 'mock' and nothing changes it), so Real is never available and the two routes that
+  // could reach a gateway answer 409 mock_mode BEFORE any settings are read, any netguard origin is opened or any socket is tried.
+  // The `source` option exists only so a test can run the server in the real mode; the served app never passes it.
+  const realAvailable = () => source === 'real' && Boolean(realDoorFrom(process.env));
+  const mockMode = (res) => res.status(409).json({ error: 'mock_mode', source: 'mock', realAvailable: false, realReason: NO_REAL, message: NO_REAL });
   api.route('/info').get((req, res) => res.json({
     mode: req.rt.mode, modes: { mock: true, live: false }, liveRefusal: LIVE_REFUSAL, simulated: true, workspace: req.workspaceId, customer,
-    // Rule 19: what the Mock/Real toggle needs. This lab is mock only, so Real is never available.
-    source: 'mock', realAvailable: Boolean(realDoorFrom(process.env)), realReason: LIVE_REFUSAL,
+    // What the Mock/Real toggle needs. This lab is mock only, so Real is never available.
+    source, realAvailable: realAvailable(), realReason: source === 'real' ? LIVE_REFUSAL : NO_REAL,
     vertical: req.rt.vertical, verticals: VERTICALS,
-    banner: 'SIMULATION, MOCK mode: every event here is synthetic and seeded. No tenant, no network, no credentials. Tokens shown are mock-issued claims.',
     retentionDays: RETENTION_DAYS, retentionProvenance: UNVERIFIED, maxLimit: MAX_LIMIT,
     events: req.rt.store.size, epoch: req.rt.epoch, tamperKinds: TAMPER_KINDS,
     version: APP_VERSION,
@@ -110,17 +114,19 @@ export function createApp({ runtime, health = createHealth({ demoId: 'agent-audi
     const next = req.body?.source;
     if (next !== 'mock' && next !== 'real') return bad(res, 'source must be exactly "mock" or "real"');
     if (next === 'real') {
+      if (source !== 'real') return mockMode(res);
       const door = realDoorFrom(process.env);
       if (!door) return res.status(409).json({ error: 'real_not_available', source: 'mock', realAvailable: false, realReason: LIVE_REFUSAL, message: LIVE_REFUSAL });
       setAllowedOrigins([door.origin]);
       return res.json({ source: 'real', realAvailable: true, doors: door.apps, gateway: door.origin });
     }
-    return res.json({ source: 'mock', realAvailable: Boolean(realDoorFrom(process.env)), realReason: null, message: 'Back in mock.' });
+    return res.json({ source: 'mock', realAvailable: realAvailable(), realReason: null, message: 'Back in mock.' });
   }).all(methods('POST'));
 
   // One real gateway check: tools/list through the door with the agent key, then the gateway's refusal
   // for a tool nothing grants. The gateway's own words come back unaltered (keys scrubbed).
   api.route('/gateway-check').post(async (req, res) => {
+    if (source !== 'real') return mockMode(res);
     const door = realDoorFrom(process.env);
     if (!door) return res.status(409).json({ error: 'real_not_available', realReason: LIVE_REFUSAL });
     if (req.body && Object.keys(req.body).some((k) => !['app', 'caller'].includes(k))) return bad(res, 'the only accepted body fields are { "app", "caller" }');
@@ -221,7 +227,7 @@ export function createApp({ runtime, health = createHealth({ demoId: 'agent-audi
 }
 
 // Boot on `port`. Refuses a non-loopback host unless AUDIT_TRAIL_BIND is set.
-export async function startHttpServer({ port = serverPort(), host = bindHost(), env = process.env, runtime, webDist = DEFAULT_WEB_DIST, now } = {}) {
+export async function startHttpServer({ port = serverPort(), host = bindHost(), env = process.env, runtime, webDist = DEFAULT_WEB_DIST, now, source } = {}) {
   const allowedHosts = parseAllowedHosts(env); // the lab-proxy's names; before any server or timer starts
   assertBindAllowed(host, env);
   modeFrom(env); // refuses live (honestly) and anything but mock
@@ -230,7 +236,7 @@ export async function startHttpServer({ port = serverPort(), host = bindHost(), 
   const rt = runtime || make();
   const health = createHealth({ demoId: 'agent-audit-trail-lab', demoName: 'Agent Audit Trail LAB', version: '0.1.0', runChecks: defaultChecks, allPassed, env });
   return new Promise((resolve, reject) => {
-    const httpServer = createApp({ runtime: rt, health, webDist, customer, createWorkspaceRuntime: make, allowedHosts, port }).listen(port, host);
+    const httpServer = createApp({ source, runtime: rt, health, webDist, customer, createWorkspaceRuntime: make, allowedHosts, port }).listen(port, host);
     httpServer.once('error', (e) => { health.stop(); reject(e); });
     httpServer.once('listening', () => {
       const { port: bound } = httpServer.address();

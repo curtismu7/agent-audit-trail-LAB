@@ -1,4 +1,4 @@
-/* App layout only. Colours, fonts, controls, the banner and the dark theme come from styles/standalone-ui.css (loaded first).
+/* App layout only. Colours, fonts, controls and the dark theme come from styles/standalone-ui.css (loaded first).
    Tokens only here: no colour literals, no dark-mode media queries, no forced priority, no italics, breakpoints 600px and 900px only.
    Decisions are never colour alone: each carries a glyph and its word. */
 /* No width cap here: the body already has the 16px gutter, so the shell bar (-16px) runs edge to edge and .page centres the content. */
@@ -21,7 +21,7 @@
 .shell-nav a[aria-current="page"] { background: var(--accent-gradient); color: var(--on-accent); font-weight: 600; }
 .shell-bar .shell-right { margin-left: auto; } /* TopMenu renders .top-menu.shell-right; its own layout stays */
 @media (max-width: 600px) { .shell-bar { gap: 10px; padding: 10px 16px; } .shell-nav { order: 3; flex-basis: 100%; flex-wrap: wrap; } }
-/* Page frame (section 3): one centred 1100px column; the simulation banner is its first child. */
+/* Page frame (section 3): one centred 1100px column. */
 .page { max-width: 2200px; margin: 0 auto; padding: 4px 0 32px; }
 .page:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 h1 { margin: 0; font-size: 22px; }

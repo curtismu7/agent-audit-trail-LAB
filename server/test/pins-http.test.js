@@ -224,7 +224,7 @@ test('MODE: only mock exists; live is refused with an honest message and the ser
   try {
     const info = (await request(srv.port, 'GET', '/api/info')).json;
     assert.equal(info.mode, 'mock'); assert.deepEqual(info.modes, { mock: true, live: false }); assert.equal(info.liveRefusal, LIVE_REFUSAL);
-    assert.match(info.banner, /^SIMULATION, MOCK mode/); assert.equal('hosted' in info, false);
+    assert.equal('banner' in info, false); assert.equal('hosted' in info, false);
   } finally { await srv.close(); }
 });
 
