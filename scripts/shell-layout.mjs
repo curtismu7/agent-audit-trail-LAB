@@ -44,26 +44,26 @@ try {
   await menu.click();
   await page.locator('.sheet .verify[data-status="verified"]').waitFor({ state: 'attached' });
   await page.keyboard.press('Escape');
-  for (const width of [1600, 1280, 1200, 1100, 901, 900, 768, 600, 375]) {
-    if (await menu.getAttribute('aria-expanded') === 'true') await menu.click();
+  for (const width of [1600, 1280, 1200, 1100, 901, 900, 899, 768, 601, 600, 375]) {
+    if (await menu.getAttribute('aria-expanded') === 'true') { await menu.focus(); await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' }); }
     await page.setViewportSize({ width, height: 900 });
     await page.waitForFunction(() => document.querySelector('[data-testid="menu-button"]')?.getAttribute('aria-expanded') === 'false');
     await page.waitForFunction(() => document.querySelector('.shell-bar')?.getBoundingClientRect().height > 0);
     const desktop = width >= 900;
-    if (width < 600 && await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') { await menu.click(); await sheet.waitFor({ state: 'visible' }); await page.keyboard.press('Escape'); }
     assert.equal(await page.getByRole('navigation', { name: 'Views', exact: true }).isVisible(), desktop, `desktop views at ${width}`);
     for (const id of ['mode-mock', 'mode-real']) assert.equal(await page.getByTestId(id).isVisible(), true, `${id} remains visible at ${width}`);
     for (const id of ['presenter', 'help-link', 'view-menu']) assert.equal(await page.getByTestId(id).isVisible(), width >= 600, `${id} visibility at ${width}`);
+    assert.equal(await menu.isVisible(), true, `Menu stays reachable at ${width}`);
     assert.equal(await page.locator('.page > .return-link--strip button').count(), 1, 'full Back action stays available in the content');
-    assert.equal(await page.locator('.top-menu__row > .shelf-link').isVisible(), width >= 600, 'Shelf stays reachable on desktop');
-    await menu.evaluate((button) => button.click());
+    assert.equal(await page.locator('.top-menu__row > .shelf-link').isVisible(), width >= 900, 'direct Shelf appears with the desktop navigation');
+    await menu.click();
     await sheet.waitFor({ state: 'visible' });
     for (const name of ['Present', 'Talk track', 'Help', 'Reset']) assert.equal(await sheet.getByRole('button', { name, exact: true }).isVisible(), true, `${name} stays reachable through Menu`);
     assert.equal(await sheet.getByRole('button', { name: /^\d+\.\d+\.\d+$/, exact: true }).isVisible(), true, 'version stays reachable through Menu');
     if (!desktop) {
       assert.equal(await menuViews.getByRole('link').count(), 6, 'all six views are reachable through compact Menu');
-      await sheet.locator('a.shelf-link').waitFor({ state: 'visible' });
-      assert.equal(await sheet.locator('a.shelf-link').isVisible(), true, 'Shelf stays reachable through compact Menu');
+      await sheet.locator(':scope > .shelf-link').waitFor({ state: 'visible' });
+      assert.equal(await sheet.locator(':scope > .shelf-link').isVisible(), true, 'Shelf stays reachable through compact Menu');
       assert.equal(await sheet.locator('.return-link--header').isVisible(), true, 'Back stays reachable through compact Menu');
       await sheet.locator('.verify[data-status="verified"]').waitFor({ state: 'visible' });
       assert.equal(await sheet.locator('.verify[data-status="verified"]').count(), 1, 'Verified is visible when the sheet opens');
@@ -83,6 +83,26 @@ try {
     await page.screenshot({ path: process.env.SHELL_SHOTS ? `${process.env.SHELL_SHOTS}/shell-${width}.png` : path.join(os.tmpdir(), `aat-shell-${width}.png`) });
     console.log(`PASS shell height ${layout.height}px, no page overflow at ${width}px; Menu Escape focused the toggle and left no sheet`);
   }
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.locator('.app').evaluate((el) => { const frame = document.createElement('div'); frame.style.width = '900px'; frame.style.margin = '0 auto'; el.before(frame); frame.append(el); });
+  const framed = await page.evaluate(() => ({ viewport: innerWidth, shell: document.querySelector('.shell-bar').getBoundingClientRect().width }));
+  assert.ok(framed.shell < 1200, `framed header is narrower than its viewport: ${JSON.stringify(framed)}`);
+  await menu.click();
+  assert.equal(await menu.isVisible(), true, 'Menu is visible in the full-width shell container');
+  assert.equal(await sheet.isVisible(), true, 'Menu opens in the framed shell container');
+  await page.keyboard.press('Escape');
+  await page.locator('.app').evaluate((el) => { const frame = el.parentElement; frame.before(el); frame.remove(); });
+  await page.screenshot({ path: process.env.SHELL_SHOTS ? `${process.env.SHELL_SHOTS}/shell-framed.png` : path.join(os.tmpdir(), 'aat-shell-framed.png') });
+  await page.setViewportSize({ width: 375, height: 900 });
+  for (const width of [899, 768, 601, 600, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await menu.click();
+    await sheet.getByRole('link', { name: 'Events', exact: true }).click();
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', `compact navigation closes Menu at ${width}`);
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'menu-button', `compact navigation restores Menu focus at ${width}`);
+    assert.equal(await page.getByRole('navigation', { name: 'Views', exact: true, includeHidden: true }).getByRole('link', { name: 'Events', exact: true, includeHidden: true }).getAttribute('aria-current'), 'page', 'compact navigation selects Events');
+  }
+  await page.setViewportSize({ width: 375, height: 900 });
   if (!(await sheet.isVisible())) await menu.click();
   const cast = menuViews.locator('select[aria-label="Cast"]');
   await cast.selectOption('retail');
@@ -126,7 +146,15 @@ try {
   const notesBox = await notes.boundingBox();
   assert.ok(notesBox.width >= 280 && notesBox.height >= 80 && notesBox.width <= 1600 && notesBox.height <= 900, `release notes has a usable viewport-sized surface: ${JSON.stringify(notesBox)}`);
   await page.screenshot({ path: process.env.SHELL_SHOTS ? `${process.env.SHELL_SHOTS}/release-notes.png` : path.join(os.tmpdir(), 'aat-release-notes.png'), fullPage: false });
+  await page.keyboard.press('Escape');
+  await page.locator('.shell-brand h1').evaluate((el) => { el.textContent = 'Customer Agent Audit Trail Brand Name With Sixty Characters Max'; });
+  for (const width of [1280, 1100, 901, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `60-character brand has no overflow at ${width}`);
+    assert.ok(await page.locator('.shell-brand h1').evaluate((el) => el.scrollWidth >= el.clientWidth), 'long brand clips within its allocated space');
+  }
   console.log('PASS return link, configured Shelf, unique Cast, accessibility mode text, small text and release notes');
+  console.log('PASS compact navigation focus and 60-character brand at every required desktop width');
 } finally {
   if (browser) await browser.close();
   server.kill();

@@ -50,6 +50,33 @@ describe("final UI shell", () => {
     expect(menu).toHaveFocus();
   });
 
+  it("dismisses Menu from body focus and does not retain View's Escape guard", async () => {
+    render(<App />);
+    const menu = await screen.findByTestId("menu-button");
+    await userEvent.click(screen.getByTestId("view-menu"));
+    fireEvent.keyDown(screen.getByTestId("view-pop"), { key: "Escape" });
+    await userEvent.click(document.body);
+    await userEvent.keyboard("p");
+    expect(screen.getByTestId("app")).toHaveClass("app--presenter");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("app")).not.toHaveClass("app--presenter");
+    await userEvent.click(menu);
+    await userEvent.click(document.body);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(menu).toHaveFocus();
+  });
+
+  it("returns focus to Menu after compact navigation closes the sheet", async () => {
+    render(<App />);
+    const menu = await screen.findByTestId("menu-button");
+    await userEvent.click(menu);
+    await userEvent.click(within(screen.getByTestId("menu-sheet")).getByRole("link", { name: "Events", exact: true }));
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(menu).toHaveFocus();
+    expect(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Events" })).toHaveAttribute("aria-current", "page");
+  });
+
   it("puts theme and text size in one View menu with accessible stepper names", async () => {
     render(<App />);
     await userEvent.click(await screen.findByTestId("view-menu"));
