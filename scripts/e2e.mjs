@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Real-browser run of the web UI against the real server, which serves the UI itself (server/src/index.js).
-// Covers 1280 and 375 px, light and dark, the Mock | Real control, presenter mode (button and P / Escape), the diagram (data-driven, box
+// Covers 1600 and 375 px, light and dark, the Mock | Real control, presenter mode (button and P / Escape), the diagram (data-driven, box
 // positions, Reset, label overlap) and a keyboard run with focus kept on the Run button.
 //
 //   npm run build          (once; the server serves web/dist)
@@ -59,7 +59,7 @@ const TABS = ['Story', 'Events', 'Retention', 'Tools', 'Integrity', 'Diagram'];
 const overlapSource = fs.readFileSync(path.join(root, 'scripts', 'diagram-overlap.js'), 'utf8');
 const browser = await chromium.launch({ executablePath: process.env.E2E_CHROMIUM || undefined });
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, colorScheme: 'light' });
   page.setDefaultTimeout(30000);
   const external = []; const errors = []; const dialogs = [];
   page.on('request', (r) => { if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) external.push(r.url()); });
@@ -74,8 +74,8 @@ try {
     if (await desktop.isVisible()) await desktop.getByRole('link', { name, exact: true }).click();
     else {
       if (!(await page.getByTestId('menu-sheet').isVisible())) await page.getByTestId('menu-button').click();
-      await page.getByRole('navigation', { name: 'Menu views' }).getByRole('link', { name, exact: true }).click();
-      await page.getByTestId('menu-button').click();
+      await page.getByTestId('sheet-views').getByRole('link', { name, exact: true }).click();
+      if (await page.getByTestId('menu-sheet').isVisible()) await page.getByTestId('menu-button').click();
     }
   };
   const run = async (id) => {
@@ -99,7 +99,7 @@ try {
   await page.getByTestId('mode-modal-ok').click();
   check((await page.getByTestId('mode-modal').count()) === 0, 'Got it closes the modal');
   check((await page.getByTestId('sim-banner').count()) === 0 && (await page.locator('.banner').count()) === 0, 'no simulation banner on the page');
-  check((await page.getByTestId('mode-badge').innerText()).includes('DEMO') && /mock/i.test(await page.getByTestId('mode-header').innerText()), 'the demo and mode evidence stay available to assistive technology');
+  check(await page.evaluate(() => ['mode-badge', 'mode-header'].every((id) => { const el = document.querySelector(`[data-testid="${id}"]`); const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden'; })) && (await page.getByTestId('mode-badge').innerText()).includes('DEMO') && /mock/i.test(await page.getByTestId('mode-header').innerText()), 'the demo and mode evidence stay available to assistive technology');
   check(await page.getByTestId('mode-mock').isVisible() && (await page.getByTestId('mode-mock').getAttribute('aria-pressed')) === 'true', 'the shared Mode control shows mock selected');
   const csp = (await (await fetch(`${base}/`)).headers.get('content-security-policy')) || '';
   check(/script-src 'self'/.test(csp) && !/unsafe-eval/.test(csp), 'the page is served with a same-origin CSP');
@@ -344,6 +344,11 @@ try {
   check((await page.locator('html').getAttribute('style')).includes('--fs: 16px'), 'text size Medium restores the default');
   await page.keyboard.press('Escape');
   check((await page.getByTestId('view-pop').count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'view-menu', 'View closes with Escape and restores its button focus');
+  await page.keyboard.press('p');
+  await page.getByTestId('view-menu').click();
+  await page.keyboard.press('Escape');
+  check((await page.getByTestId('view-pop').count()) === 0 && (await page.locator('.app--presenter').count()) === 1, 'Escape over View leaves presenter mode active');
+  await page.keyboard.press('p');
   check((await page.locator('a.shelf-link').count()) === 0, 'no fabricated Shelf link on an isolated lab without SHELF_URL');
   let n = 0;
   for (const t of TABS) { await tab(t); n += 1; await sleep(400); await shot(`d${n}-${t.toLowerCase()}-dark`); }
@@ -354,9 +359,10 @@ try {
   for (const theme of ['dark', 'light']) {
     await page.setViewportSize({ width: 375, height: 800 });
     if (theme === 'light') {
+      if (await page.getByTestId('menu-sheet').isVisible()) await page.getByTestId('menu-button').click();
       await page.getByTestId('menu-button').click();
       await page.getByTestId('sheet-theme-light').click();
-      await page.getByTestId('menu-button').click();
+      if (await page.getByTestId('menu-sheet').isVisible()) await page.getByTestId('menu-button').click();
       check((await page.getByTestId('menu-sheet').count()) === 0, 'the shared Menu button closes its sheet');
     }
     await sleep(200);

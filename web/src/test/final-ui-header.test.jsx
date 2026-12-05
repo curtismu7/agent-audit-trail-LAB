@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App.jsx";
@@ -14,7 +14,7 @@ beforeEach(() => {
     if (url === "/api/info") return response({ mode: "mock", source: "mock", realAvailable: false, realReason: "Mock only.", vertical: "airlines", verticals: ["airlines", "retail", "banking", "healthcare"], retentionDays: 7, events: 0, version: "0.1.0" });
     if (url === "/api/scenarios") return response({ scenarios: [] });
     if (url.startsWith("/api/diagram")) return response({ diagram: diagramFixture() });
-    if (url === "/api/shelf") return response({ shelfUrl: null });
+    if (url === "/api/shelf") return response({ shelfUrl: "https://shelf.example" });
     return response({}, 404);
   });
 });
@@ -26,10 +26,28 @@ describe("final UI shell", () => {
     const header = document.querySelector("header.shell-bar");
     expect(header.querySelector(":scope > nav.shell-bar__nav")).not.toBeNull();
     expect(header.querySelector(".top-menu__row > nav.shell-bar__nav")).not.toBeNull();
+    expect(header.querySelector(".top-menu__row > .shelf-link")).not.toBeNull();
     expect(screen.getByTestId("top-menu").parentElement).toBe(header);
     expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByTestId("mode-select")).toBeNull();
+  });
+
+  it("dismisses compact Menu on Escape without stealing an open View surface", async () => {
+    render(<App />);
+    const menu = await screen.findByTestId("menu-button");
+    await userEvent.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(screen.getByTestId("view-menu"));
+    const pop = screen.getByTestId("view-pop");
+    fireEvent.keyDown(pop, { key: "Escape" });
+    expect(screen.queryByTestId("view-pop")).toBeNull();
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(screen.getByTestId("presenter"));
+    fireEvent.keyDown(screen.getByTestId("menu-sheet"), { key: "Escape" });
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("app")).toHaveClass("app--presenter");
+    expect(menu).toHaveFocus();
   });
 
   it("puts theme and text size in one View menu with accessible stepper names", async () => {

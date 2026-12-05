@@ -22,14 +22,26 @@ describe("vendored final UI package pins", () => {
     for (const [sum, file] of listed) expect(hash(path.join(dir, file)), file).toBe(sum);
   });
 
+  it("every carried shared CSS checksum matches the re-vendored file", () => {
+    for (const [pin, target] of [
+      ["top-menu/top-menu.css.sha256", "top-menu/top-menu.css"],
+      ["privilege-check/privilege-check.css.sha256", "privilege-check/privilege-check.css"],
+    ]) {
+      const dir = path.join(process.cwd(), "src");
+      const [[sum]] = pins(path.join(dir, path.dirname(pin)), path.basename(pin));
+      expect(hash(path.join(dir, target)), target).toBe(sum);
+    }
+  });
+
   it("lab-owned CSS meets the final type and side-border rules", () => {
     const css = fs.readFileSync(path.join(process.cwd(), "src", "app.css"), "utf8");
     expect(css.match(/(?:font-size:\s*|font:\s*(?:700\s+)?)12px/g) || []).toEqual([]);
-    expect(css.match(/(?:font-size:\s*|font:\s*(?:[67]00\s+)?)0\.(?:[0-7]\d*|80)rem/g) || []).toEqual([]);
+    // Canonical --fs-xs is a 13px floor at every supported root size; smaller lab text is px, not sub-floor rem.
+    expect(css.match(/(?:font-size:\s*|font:\s*(?:[67]00\s+)?)0\.(?:[0-7]\d*|8125)rem/g) || []).toEqual([]);
     expect(css.replace(/\/\*\s*ui-pattern: allow S1[^*]*\*\/[^}]*/, "").match(/border-(?:left|right):\s*[2-9]\d*px/g) || []).toEqual([]);
     expect(css).toMatch(/@media \(max-width: 600px\)\s*\{\s*\.shell-bar, \.shell-bar \.top-menu__row \{ flex-wrap: nowrap; \}/);
     // Measured production Chromium checks own the actual compact behavior (scripts/shell-layout.mjs).
-    expect(css).toMatch(/@container shell \(min-width: 600px\) and \(max-width: 1399px\)\s*\{\s*\.shell-bar > \.shell-bar__nav \{ display: none; \}\s*\.shell-bar \.tbtn\.shell__menu \{ display: inline-flex; \}/);
+    expect(css).toMatch(/@media \(min-width: 900px\)\s*\{\s*\.shell-bar, \.shell-bar \.top-menu__row \{ flex-wrap: nowrap; \}/);
   });
 
   it("JSON panes and the immutable stylesheet match their carried checksums", () => {

@@ -63,6 +63,7 @@ export default function App() {
   const [storyNow, setStoryNow] = useState(-1);
   const whoHeading = useRef(null);
   const rawHeading = useRef(null);
+  const viewDismissedAt = useRef(false);
 
   useEffect(() => {
     if (theme === "auto") document.documentElement.removeAttribute("data-theme");
@@ -80,7 +81,8 @@ export default function App() {
     const on = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (e.key === "p" || e.key === "P") setPresenter((v) => !v);
-      else if (e.key === "Escape") setPresenter(false);
+      // TopMenu owns View dismissal/focus restoration; the header capture phase records that surface.
+      else if (e.key === "Escape" && !e.defaultPrevented && !viewDismissedAt.current) setPresenter(false);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
@@ -170,11 +172,26 @@ export default function App() {
     store: info?.events, tools: sim ? sim.query.count : undefined, join: sim ? sim.join.timeline.length : undefined,
   };
   const rawPane = <RawEvent event={raw} error={rawError} headingRef={rawHeading} onJoin={joinFromEvent} onClose={() => { setRaw(null); setRawError(""); }} />;
+  const shellExtras = (
+    <>
+      <VerifyMark id="agent-audit-trail-lab" headers={() => ({ "X-Workspace-Id": workspaceId() })} />
+      <ReturnLink app="agent-audit-trail" variant="header" />
+    </>
+  );
+  const dismissMenu = (e) => {
+    if (e.key !== "Escape") return;
+    viewDismissedAt.current = false;
+    if (document.querySelector('[data-testid="view-pop"]')) { e.preventDefault(); e.stopPropagation(); viewDismissedAt.current = true; document.querySelector('[data-testid="view-menu"]')?.click(); document.querySelector('[data-testid="view-menu"]')?.focus(); return; }
+    if (!document.querySelector('[data-testid="menu-button"][aria-expanded="true"]')) return;
+    e.preventDefault(); e.stopPropagation();
+    const menu = document.querySelector('[data-testid="menu-button"]');
+    menu?.click(); menu?.focus();
+  };
 
   return (
     <div className={presenter ? "app app--presenter" : "app"} data-testid="app">
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
-      <header className="shell-bar">
+      <header className="shell-bar" onKeyDownCapture={dismissMenu}>
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">AAT</span>
           <h1>{info?.customer?.brand?.title ?? "Agent Audit Trail"}</h1>
@@ -194,18 +211,16 @@ export default function App() {
           help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
           version={info?.version || null}
           onReset={() => reset()}
-          extra={<>
-            <VerifyMark id="agent-audit-trail-lab" headers={() => ({ "X-Workspace-Id": workspaceId() })} />
-            <ReturnLink app="agent-audit-trail" variant="header" />
-          </>}
         >
+          <ShelfLink className="shell-shelf shell-shelf--sheet" headers={() => ({ "X-Workspace-Id": workspaceId() })} />
           <nav aria-label="Menu views" className="shell-bar__nav" data-testid="sheet-views">
-            {TABS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); setTab(id); }}>{label}</a>)}
-            <ShelfLink headers={() => ({ "X-Workspace-Id": workspaceId() })} />
-            <label htmlFor="sheet-vertical-select">Cast</label>
-            <select id="sheet-vertical-select" className="sheet__vertical" aria-label="Cast" value={info?.vertical ?? "airlines"} onChange={(e) => reset(e.target.value)} disabled={!info?.verticals}>
-              {(info?.verticals ?? ["airlines"]).map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
+            {TABS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); setTab(id); document.querySelector('[data-testid="menu-button"]')?.click(); }}>{label}</a>)}
+            <div className="sheet-tools"><span className="shell-sheet-extras">{shellExtras}</span></div>
+            <label className="sheet__cast">Cast
+              <select className="sheet__vertical" aria-label="Cast" value={info?.vertical ?? "airlines"} onChange={(e) => reset(e.target.value)} disabled={!info?.verticals}>
+                {(info?.verticals ?? ["airlines"]).map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
           </nav>
         </TopMenu>
       </header>

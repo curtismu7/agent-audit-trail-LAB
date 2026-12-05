@@ -12,67 +12,122 @@ let port;
 for (const candidate of [6649, 6648, 6647]) if (await isFree(candidate)) { port = candidate; break; }
 assert.ok(port, 'a free isolated test port');
 const base = `http://127.0.0.1:${port}`;
-const env = { ...process.env, AUDIT_TRAIL_PORT: String(port), HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'aat-shell-home-')), STANDALONE_ENV: '/nonexistent/none' };
+const env = { ...process.env, AUDIT_TRAIL_PORT: String(port), HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'aat-shell-home-')), STANDALONE_ENV: '/nonexistent/none', SHELF_URL: 'https://shelf.example/launcher' };
 delete env.AUDIT_TRAIL_BIND;
-delete env.SHELF_URL;
 const server = spawn(process.execPath, ['server/src/index.js'], { cwd: root, env, stdio: 'ignore' });
 let browser;
 try {
- let ready = false;
- for (let i = 0; i < 100 && !ready; i++) {
-  try { ready = (await fetch(`${base}/api/health`)).ok; } catch { await new Promise((resolve) => setTimeout(resolve, 100)); }
- }
- assert.ok(ready, 'isolated production server starts');
- assert.equal((await (await fetch(`${base}/api/info`)).json()).source, 'mock');
- browser = await chromium.launch({ executablePath: process.env.E2E_CHROMIUM || undefined });
- const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
- await page.addInitScript(() => sessionStorage.setItem('aat-mode-seen-mock', '1'));
- await page.goto(base, { waitUntil: 'networkidle' });
- for (const width of [1600, 1280, 900, 768, 375]) {
-  await page.setViewportSize({ width, height: 900 });
-  await page.waitForFunction(() => document.querySelector('.shell-bar')?.getBoundingClientRect().height <= 64);
-  const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, height: document.querySelector('.shell-bar').getBoundingClientRect().height }));
-  assert.equal(layout.scroll, width, `no shell overflow at ${width}`);
-  assert.ok(layout.height <= 64, `single-row shell at ${width}: ${layout.height}`);
-  console.log(`PASS shell height ${layout.height}px, no page overflow at ${width}px`);
- }
- await page.getByTestId('menu-button').click();
- const sheet = page.getByTestId('menu-sheet');
- const cast = sheet.getByRole('combobox', { name: 'Cast', exact: true });
- assert.equal(await cast.count(), 1, 'one accessible sheet Cast selector');
- await cast.selectOption('retail');
- await page.waitForFunction(() => document.querySelector('#vertical-select')?.value === 'retail');
- assert.equal(await sheet.getByRole('link', { name: 'Events', exact: true }).count(), 1);
- await sheet.getByRole('link', { name: 'Events', exact: true }).click();
- await page.getByTestId('event-row').first().waitFor();
- if (!(await page.getByTestId('menu-sheet').isVisible())) await page.getByTestId('menu-button').click();
- await page.getByTestId('sheet-font-L').click({ timeout: 5000 });
- await page.setViewportSize({ width: 1600, height: 900 });
- assert.equal(await page.getByTestId('sheet-font-L').getAttribute('aria-pressed'), 'true');
- await page.getByTestId('menu-sheet').getByRole('button', { name: 'A−, smaller text', exact: true }).click();
- assert.equal(await page.getByTestId('sheet-font-M').getAttribute('aria-pressed'), 'true');
- await page.getByTestId('sheet-font-L').click();
- await page.keyboard.press('Escape');
- await page.getByTestId('view-menu').click();
- await page.getByTestId('view-font-M').click();
- await page.getByTestId('view-font-L').click();
- await page.getByTestId('view-font-M').click();
- await page.setViewportSize({ width: 1600, height: 900 });
- assert.equal(await page.getByTestId('view-menu').isVisible(), true, 'View is available at 1600px');
- await page.keyboard.press('Escape');
- await page.setViewportSize({ width: 1280, height: 900 });
- await page.waitForFunction(() => document.querySelector('[data-testid="menu-button"]')?.getBoundingClientRect().width > 0);
- await page.getByTestId('view-menu').click();
- await page.getByTestId('view-font-L').click();
- assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--fs')), '18px', 'largest standard text size is selected');
- await page.keyboard.press('Escape');
- for (const width of [1600, 1280, 375]) {
-  await page.setViewportSize({ width, height: 900 });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `largest standard text size has no page overflow at ${width}`);
-  console.log(`PASS largest standard text size, no page overflow at ${width}px`);
- }
- console.log('PASS Cast/navigation and text-size controls');
+  let ready = false;
+  for (let i = 0; i < 100 && !ready; i++) {
+    try { ready = (await fetch(`${base}/api/health`)).ok; } catch { await new Promise((resolve) => setTimeout(resolve, 100)); }
+  }
+  assert.ok(ready, 'isolated production server starts');
+  assert.equal((await (await fetch(`${base}/api/info`)).json()).source, 'mock');
+  const exec = process.env.E2E_CHROMIUM;
+  assert.ok(!exec || fs.existsSync(exec), `E2E_CHROMIUM exists: ${exec}`);
+  browser = await chromium.launch({ executablePath: exec || undefined });
+  const context = await browser.newContext({ viewport: { width: 375, height: 900 }, bypassCSP: false });
+  await context.setExtraHTTPHeaders({ 'Cache-Control': 'no-cache' });
+  await context.route('**/assets/*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'cache-control': 'no-store' } });
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => sessionStorage.setItem('aat-mode-seen-mock', '1'));
+  await page.route('**/api/shelf*', async (route) => {
+    await route.fulfill({ json: { shelfUrl: 'https://shelf.example/launcher', demos: [{ id: 'agent-audit-trail-lab', verification: { status: 'verified', label: 'Verified', source: 'shelf' } }] } });
+  });
+  await page.goto(`${base}/?from=customer-agent&uc=UC20`, { waitUntil: 'networkidle' });
+  const menu = page.getByTestId('menu-button');
+  const sheet = page.getByTestId('menu-sheet');
+  const menuViews = page.getByTestId('menu-sheet').locator('[data-testid="sheet-views"]');
+  await menu.click();
+  await page.locator('.sheet .verify[data-status="verified"]').waitFor({ state: 'attached' });
+  await page.keyboard.press('Escape');
+  for (const width of [1600, 1280, 1200, 1100, 901, 900, 768, 600, 375]) {
+    if (await menu.getAttribute('aria-expanded') === 'true') await menu.click();
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="menu-button"]')?.getAttribute('aria-expanded') === 'false');
+    await page.waitForFunction(() => document.querySelector('.shell-bar')?.getBoundingClientRect().height > 0);
+    const desktop = width >= 900;
+    if (width < 600 && await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') { await menu.click(); await sheet.waitFor({ state: 'visible' }); await page.keyboard.press('Escape'); }
+    assert.equal(await page.getByRole('navigation', { name: 'Views', exact: true }).isVisible(), desktop, `desktop views at ${width}`);
+    for (const id of ['mode-mock', 'mode-real']) assert.equal(await page.getByTestId(id).isVisible(), true, `${id} remains visible at ${width}`);
+    for (const id of ['presenter', 'help-link', 'view-menu']) assert.equal(await page.getByTestId(id).isVisible(), width >= 600, `${id} visibility at ${width}`);
+    assert.equal(await page.locator('.page > .return-link--strip button').count(), 1, 'full Back action stays available in the content');
+    assert.equal(await page.locator('.top-menu__row > .shelf-link').isVisible(), width >= 600, 'Shelf stays reachable on desktop');
+    await menu.evaluate((button) => button.click());
+    await sheet.waitFor({ state: 'visible' });
+    for (const name of ['Present', 'Talk track', 'Help', 'Reset']) assert.equal(await sheet.getByRole('button', { name, exact: true }).isVisible(), true, `${name} stays reachable through Menu`);
+    assert.equal(await sheet.getByRole('button', { name: /^\d+\.\d+\.\d+$/, exact: true }).isVisible(), true, 'version stays reachable through Menu');
+    if (!desktop) {
+      assert.equal(await menuViews.getByRole('link').count(), 6, 'all six views are reachable through compact Menu');
+      await sheet.locator('a.shelf-link').waitFor({ state: 'visible' });
+      assert.equal(await sheet.locator('a.shelf-link').isVisible(), true, 'Shelf stays reachable through compact Menu');
+      assert.equal(await sheet.locator('.return-link--header').isVisible(), true, 'Back stays reachable through compact Menu');
+      await sheet.locator('.verify[data-status="verified"]').waitFor({ state: 'visible' });
+      assert.equal(await sheet.locator('.verify[data-status="verified"]').count(), 1, 'Verified is visible when the sheet opens');
+      assert.equal(await sheet.locator('select[aria-label="Cast"]').count(), 1, 'one accessible sheet Cast selector');
+    }
+    await menu.focus();
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'sheet Escape closes Menu');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'menu-button', 'sheet Escape restores toggle focus');
+    assert.equal(await page.locator('#sheet-vertical-select').count(), 0, 'Cast never has a duplicated ID');
+    assert.equal(await page.locator('[id]').evaluateAll((els) => { const ids = els.filter((el) => el.offsetParent !== null).map((el) => el.id); return new Set(ids).size !== ids.length; }), false, 'no duplicate rendered IDs');
+    for (const id of ['mode-header', 'mode-badge']) assert.ok(await page.getByTestId(id).evaluate((el) => getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden'), `${id} accessible at ${width}`);
+    const layout = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, height: document.querySelector('.shell-bar').getBoundingClientRect().height }));
+    assert.equal(layout.scroll, width, `no shell overflow at ${width}`);
+    assert.ok(layout.height <= 64, `single-row shell at ${width}: ${layout.height}`);
+    await page.screenshot({ path: process.env.SHELL_SHOTS ? `${process.env.SHELL_SHOTS}/shell-${width}.png` : path.join(os.tmpdir(), `aat-shell-${width}.png`) });
+    console.log(`PASS shell height ${layout.height}px, no page overflow at ${width}px; Menu Escape focused the toggle and left no sheet`);
+  }
+  if (!(await sheet.isVisible())) await menu.click();
+  const cast = menuViews.locator('select[aria-label="Cast"]');
+  await cast.selectOption('retail');
+  await page.waitForFunction(() => document.querySelector('#vertical-select')?.value === 'retail');
+  await menuViews.getByRole('link', { name: 'Events', exact: true }).click();
+  await page.getByTestId('event-row').first().waitFor();
+  if (!(await sheet.isVisible())) await menu.click();
+  await page.getByTestId('sheet-font-L').click();
+  await page.getByTestId('menu-sheet').getByRole('button', { name: 'A−, smaller text', exact: true }).click();
+  assert.equal(await page.getByTestId('sheet-font-M').getAttribute('aria-pressed'), 'true');
+  await page.getByTestId('sheet-font-L').click();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.getByTestId('view-menu').click();
+  await page.getByTestId('view-font-M').click();
+  await page.getByTestId('view-font-L').click();
+  await page.keyboard.press('Escape');
+  for (const width of [1600, 1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `largest standard text size has no page overflow at ${width}`);
+    console.log(`PASS largest standard text size, no page overflow at ${width}px`);
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.getByTestId('view-menu').click();
+  await page.getByTestId('view-font-S').click();
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--fs').trim() === '14px');
+  await page.keyboard.press('Escape');
+  const tooSmall = await page.evaluate(() => [...document.querySelectorAll('header *, main *')].filter((el) => {
+    const s = getComputedStyle(el);
+    return el.offsetParent !== null && !el.closest('.jdec') && el.textContent.trim() && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()) && s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.fontSize) < 13;
+  }).map((el) => ({ element: el.tagName, className: el.className, px: getComputedStyle(el).fontSize })));
+  assert.deepEqual(tooSmall, [], 'all lab-owned small text is at least 13px computed');
+  await page.getByTestId('view-menu').click();
+  await page.getByTestId('view-font-M').click();
+  await page.keyboard.press('Escape');
+  await menu.click();
+  await sheet.getByRole('button', { name: /^\d+\.\d+\.\d+$/, exact: true }).click();
+  const notes = page.getByRole('dialog', { name: /^Release notes for version/ });
+  await notes.waitFor({ state: 'visible' });
+  assert.ok(await notes.isVisible(), 'release notes opens');
+  const notesBox = await notes.boundingBox();
+  assert.ok(notesBox.width >= 280 && notesBox.height >= 80 && notesBox.width <= 1600 && notesBox.height <= 900, `release notes has a usable viewport-sized surface: ${JSON.stringify(notesBox)}`);
+  await page.screenshot({ path: process.env.SHELL_SHOTS ? `${process.env.SHELL_SHOTS}/release-notes.png` : path.join(os.tmpdir(), 'aat-release-notes.png'), fullPage: false });
+  console.log('PASS return link, configured Shelf, unique Cast, accessibility mode text, small text and release notes');
 } finally {
- if (browser) await browser.close();
- server.kill();
+  if (browser) await browser.close();
+  server.kill();
 }
