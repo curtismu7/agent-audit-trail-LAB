@@ -30,6 +30,8 @@ const initialFont = () => { const f = safe(() => localStorage.getItem("aat.font"
 const FALLBACK_LIVE_REFUSAL = "Live mode is not available in this app: it has no live audit source to connect to, and everything shown is a seeded mock. The page stays in mock mode.";
 const TABS = [["story", "Story"], ["events", "Events"], ["retention", "Retention"], ["tools", "Tools"], ["integrity", "Integrity"], ["diagram", "Diagram"]];
 const isTyping = (t) => !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+// getClientRects detects a responsive hidden ancestor; offsetWidth supports the test DOM.
+const isRendered = (el) => !!(el && (el.getClientRects().length || el.offsetWidth));
 
 export default function App() {
   const [theme, setTheme] = useState(initialTheme);
@@ -63,25 +65,73 @@ export default function App() {
   const [storyNow, setStoryNow] = useState(-1);
   const whoHeading = useRef(null);
   const rawHeading = useRef(null);
+  // Visible dialogs own the keyboard; the presenter listener stays inert meanwhile.
+  const openDialog = () => [...document.querySelectorAll('[role="dialog"], dialog[open]')].find(isRendered);
+  const focusShellTrigger = useCallback((testId) => {
+    // React's dialog cleanup restores its opener first; this deferred shell choice wins.
+    setTimeout(() => {
+      const button = document.querySelector(`[data-testid="${testId}"]`);
+      const menu = document.querySelector('[data-testid="menu-button"]');
+      if (isRendered(button)) button.focus();
+      else menu?.focus(); // a disappearing trigger must never leave focus on the body
+    }, 0);
+  }, []);
   useEffect(() => {
-    const dismissSurface = (e) => {
+    const dismissDialogBeforeView = (e) => {
       if (e.key !== "Escape") return;
-      const view = document.querySelector('[data-testid="view-pop"]');
-      const menu = document.querySelector('[data-testid="menu-button"][aria-expanded="true"]');
-      if (!view && !menu) return;
+      /* Help/Talk must close before View's older document-bubble listener. */
+      const dialog = openDialog();
+      if (!dialog?.matches('[data-testid="help-dialog"], [data-testid="talk-track-dialog"]')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (view) {
-        const button = document.querySelector('[data-testid="view-menu"]');
-        button?.click();
-        button?.focus();
-      } else {
-        menu?.click();
-        menu?.focus();
-      }
+      const trigger = dialog.matches('[data-testid="help-dialog"]') ? 'help-link' : 'talk-track-toggle';
+      if (trigger === 'help-link') setHelpOpen(false);
+      else setTalkOpen(false);
+      focusShellTrigger(trigger);
     };
-    document.addEventListener("keydown", dismissSurface, true);
-    return () => document.removeEventListener("keydown", dismissSurface, true);
+    const dismissSurface = (e) => {
+      if (e.key !== "Escape" || openDialog()) return;
+      /* ModeModal and ReleaseNotes own their Escape. Menu leaves presenter on. */
+      const menu = document.querySelector('[data-testid="menu-button"][aria-expanded="true"]');
+      if (!menu) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      menu.click();
+      focusShellTrigger('menu-button');
+    };
+    const dismissViewBeforeShared = (e) => {
+      if (e.key !== "Escape" || openDialog()) return;
+      if (!document.querySelector('[data-testid="view-pop"]')) return;
+      /* The shared View listener would otherwise close it first and focus a
+         trigger that a compact breakpoint may just have hidden. */
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      document.querySelector('[data-testid="view-menu"]')?.click();
+      focusShellTrigger('view-menu');
+    };
+    document.addEventListener("keydown", dismissDialogBeforeView, true);
+    document.addEventListener("keydown", dismissSurface);
+    document.addEventListener("keydown", dismissViewBeforeShared, true);
+    return () => {
+      document.removeEventListener("keydown", dismissDialogBeforeView, true);
+      document.removeEventListener("keydown", dismissSurface);
+      document.removeEventListener("keydown", dismissViewBeforeShared, true);
+    };
+
+  }, [focusShellTrigger]);
+
+  // Canonical sheet action buttons unmount on click. Keep keyboard focus in the shell
+  // before a compact dialog captures its opener, and after Present/Reset return here.
+  // Lab-supplied Cast and navigation own their own focus; only canonical tools unmount here.
+  useEffect(() => {
+    const onAction = (e) => {
+      if (!(e.target instanceof Element)) return;
+      const tools = e.target.closest('[data-testid="menu-sheet"] > .sheet__tools');
+      const action = tools && e.target.closest('button, a');
+      if (action) requestAnimationFrame(() => document.querySelector('[data-testid="menu-button"]')?.focus());
+    };
+    document.addEventListener('click', onAction);
+    return () => document.removeEventListener('click', onAction);
   }, []);
 
   useEffect(() => {
@@ -99,8 +149,11 @@ export default function App() {
   useEffect(() => {
     const on = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
+      if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+        if (openDialog()) return; // a visible dialog, not presenter, owns this key
+      }
       if (e.key === "p" || e.key === "P") setPresenter((v) => !v);
-      // Document capture dismisses View/Menu first, so one Escape closes only that surface.
+      // A dialog closes in the document-bubble listener; capture View and bubble Menu stop here first.
       else if (e.key === "Escape" && !e.defaultPrevented) setPresenter(false);
     };
     window.addEventListener("keydown", on);
@@ -225,10 +278,11 @@ export default function App() {
           <nav aria-label="Menu views" className="shell-bar__nav" data-testid="sheet-views">
             {TABS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); setTab(id); const menu = document.querySelector('[data-testid="menu-button"]'); menu?.click(); menu?.focus(); }}>{label}</a>)}
             <div className="sheet-tools"><span className="shell-sheet-extras">{shellExtras}</span></div>
-            <label className="sheet__cast" htmlFor="sheet-cast">Cast</label>
-            <select id="sheet-cast" className="sheet__vertical" aria-label="Cast" value={info?.vertical ?? "airlines"} onChange={(e) => reset(e.target.value)} disabled={!info?.verticals}>
-              {(info?.verticals ?? ["airlines"]).map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
+            <label className="sheet__cast">Cast
+              <select className="sheet__vertical" aria-label="Cast" value={info?.vertical ?? "airlines"} onChange={(e) => reset(e.target.value)} disabled={!info?.verticals}>
+                {(info?.verticals ?? ["airlines"]).map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
           </nav>
         </TopMenu>
       </header>

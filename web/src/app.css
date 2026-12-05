@@ -10,7 +10,7 @@
   background: var(--box-dark); color: var(--on-box); border-bottom: 1px solid var(--shell-edge); }
 .shell-bar h1 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-box); }
 .shell-brand { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--s-2); min-width: 0; max-width: 100%; font-weight: var(--w-bold); }
-.shell-logo { display: inline-grid; place-items: center; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border-radius: var(--r-sm); background: var(--accent-gradient); color: var(--on-accent); font: var(--w-bold) 13px var(--font-mono); }
+.shell-logo { display: none; }
 .shell-badge { padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid currentcolor; color: var(--on-box-mock); font-size: 13px; font-weight: var(--w-semi); text-transform: uppercase; }
 .shell-badge--demo { color: var(--on-box); }
 .shell-badge--real { color: var(--on-box-real); }
@@ -24,7 +24,7 @@
 .shell-bar .top-menu__row > nav.shell-bar__nav .sheet-tools { display: none; }
 .shell-bar .top-menu__row > nav.shell-bar__nav .sheet__cast { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 36px; margin: 0; padding-inline: 4px; color: var(--on-box); }
 .shell-bar .top-menu__row > nav.shell-bar__nav > .sheet__vertical { display: block; }
-.top-menu__row > .shelf-link { display: inline-flex; align-items: center; min-height: 36px; padding-inline: 4px; color: var(--on-box); }
+.top-menu__row > .shelf-link { display: inline-flex; align-items: center; min-height: 36px; padding-inline: 8px; color: var(--on-box); }
 .shell-bar .sheet > .shelf-link { min-height: 44px; padding: 11px 0.75rem; color: var(--text); }
 .shell-bar .sheet .shell-bar__nav { display: grid; gap: 2px; flex: none; }
 .shell-bar .sheet .shell-bar__nav a { min-height: 44px; padding: 11px 0.75rem; color: var(--text); }
@@ -54,13 +54,22 @@
 .app .shell-bar .sheet button, .app .shell-bar .sheet a, .app button { font-size: max(0.875rem, 13px); }
 .app .page, .app .page button, .app .page a, .app .page label, .app .page select, .app .page input, .app .page textarea, .app .page code, .app .page .mono, .app .page .small, .app .page .badge, .app .page .status, .app .page .tl-hop, .app .page .untrusted, .app .page .count, .app .page .inv th, .app .page .inv td, .app .page .story li, .app .page .flabel { font-size: max(var(--fs, 16px), 13px); }
 .app--presenter .page, .app--presenter .page button, .app--presenter .page a, .app--presenter .page label, .app--presenter .page select, .app--presenter .page input, .app--presenter .page textarea, .app--presenter .page code, .app--presenter .page .mono, .app--presenter .page .small, .app--presenter .page .badge, .app--presenter .page .status, .app--presenter .page .tl-hop, .app--presenter .page .untrusted, .app--presenter .page .count, .app--presenter .page .inv th, .app--presenter .page .inv td, .app--presenter .page .story li, .app--presenter .page .flabel { font-size: calc(var(--fs, 16px) * 1.125); }
+/* Portaled app dialogs cannot inherit .app. Local overrides leave every vendored file untouched. */
+.fd-panel, .fd-panel .fd-body, .fd-panel p, .fd-panel li, .fd-panel a, .fd-panel button, .fd-panel .note, .fd-panel .fd-blocked,
+.rn-dialog, .rn-dialog p, .rn-dialog li, .rn-dialog button, .mode-modal p, .mode-modal button,
+.fd-popout-layout, .fd-popout-layout p, .fd-popout-layout li, .fd-popout-layout a, .fd-popout-layout button,
+.fd-placeholder, .fd-placeholder button,
+.app .page .jsonbox .json--form, .app .page .jsonbox .jform__k, .app .page .jsonbox .jform__v, .app .page .jsonbox .jform__chip, .app .page .jsonbox .jform__idx,
+.app .page .jsonbox .jsec__name, .app .page .jsonbox .jsec__meta, .app .page .jsonbox .jsec__preview, .app .page .jsonbox .jdec__h, .app .page .jsonbox .jdec__name, .app .page .jsonbox .jdec__none { font-size: max(var(--fs, 16px), 13px); }
+.app--presenter .page .jsonbox .json--form, .app--presenter .page .jsonbox .jform__k, .app--presenter .page .jsonbox .jform__v, .app--presenter .page .jsonbox .jform__chip, .app--presenter .page .jsonbox .jform__idx,
+.app--presenter .page .jsonbox .jsec__name, .app--presenter .page .jsonbox .jsec__meta, .app--presenter .page .jsonbox .jsec__preview, .app--presenter .page .jsonbox .jdec__h, .app--presenter .page .jsonbox .jdec__name, .app--presenter .page .jsonbox .jdec__none { font-size: calc(var(--fs, 16px) * 1.125); }
 @media (min-width: 900px) {
   .shell-bar, .shell-bar .top-menu__row { flex-wrap: nowrap; }
   .shell-brand { flex: 0 1 18ch; }
   .shell-bar > .shell-bar__nav { display: flex; flex-shrink: 0; min-width: max-content; }
   .shell-bar .shell-right { flex: none; }
   .shell-bar .seg button { padding-inline: 2px; }
-  .top-menu__row > .shelf-link { padding-inline: 0; }
+  .top-menu__row > .shelf-link { padding-inline: 8px; }
 }
 @media (max-width: 899px) {
   .shell-bar, .shell-bar .top-menu__row { flex-wrap: nowrap; }

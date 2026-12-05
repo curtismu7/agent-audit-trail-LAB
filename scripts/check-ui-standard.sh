@@ -2,8 +2,8 @@
 # Checks that the vendored stylesheet is byte-identical to the family's canonical standalone-ui.css, and has not been
 # hand-edited since it was vendored.
 #
-# Canonical copy, first match wins: STANDALONE_UI_CANONICAL (a path), then
-# explicitly selected by STANDALONE_UI_CANONICAL, then a fresh download from the immutable canonical commit below.
+# Canonical copy, first match wins: an explicit STANDALONE_UI_CANONICAL path, then
+# a fresh download from the immutable canonical commit below.
 # An explicit local path is for intentional local verification; the default never reads mutable shared main
 # (STANDALONE_UI_CANONICAL_URL overrides the URL,
 # STANDALONE_UI_NO_FETCH=1 turns the download off). If the download itself fails (offline, GitHub down) the script says so

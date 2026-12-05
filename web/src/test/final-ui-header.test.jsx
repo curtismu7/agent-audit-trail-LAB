@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within, fireEvent } from "@testing-library/react";
+import { render, screen, within, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App.jsx";
@@ -47,7 +47,7 @@ describe("final UI shell", () => {
     fireEvent.keyDown(screen.getByTestId("menu-sheet"), { key: "Escape" });
     expect(menu).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByTestId("app")).toHaveClass("app--presenter");
-    expect(menu).toHaveFocus();
+    await waitFor(() => expect(menu).toHaveFocus());
   });
 
   it("dismisses Menu from body focus and does not retain View's Escape guard", async () => {
@@ -64,7 +64,7 @@ describe("final UI shell", () => {
     await userEvent.click(document.body);
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(menu).toHaveAttribute("aria-expanded", "false");
-    expect(menu).toHaveFocus();
+    await waitFor(() => expect(menu).toHaveFocus());
   });
 
   it("returns focus to Menu after compact navigation closes the sheet", async () => {
@@ -73,8 +73,84 @@ describe("final UI shell", () => {
     await userEvent.click(menu);
     await userEvent.click(within(screen.getByTestId("menu-sheet")).getByRole("link", { name: "Events", exact: true }));
     expect(menu).toHaveAttribute("aria-expanded", "false");
-    expect(menu).toHaveFocus();
+    await waitFor(() => expect(menu).toHaveFocus());
     expect(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Events" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("lets Help own Escape over Menu and preserves presenter mode and focus", async () => {
+    render(<App />);
+    const menu = await screen.findByTestId("menu-button");
+    await userEvent.click(screen.getByTestId("presenter"));
+    await userEvent.click(menu);
+    await userEvent.click(screen.getByTestId("help-link"));
+    const help = await screen.findByRole("dialog", { name: "Help" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Help" })).toBeNull());
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("app")).toHaveClass("app--presenter");
+    await waitFor(() => expect(screen.getByTestId("help-link")).toHaveFocus());
+    expect(help).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(menu).toHaveFocus());
+    expect(screen.getByTestId("app")).toHaveClass("app--presenter");
+  });
+
+  it("lets Talk track close over an already-open View without exiting presenter", async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByTestId("presenter"));
+    await userEvent.click(screen.getByTestId("view-menu"));
+    const talk = screen.getByTestId("talk-track-toggle");
+    // Production shows Talk only in Menu; JSDOM has no matching layout.
+    vi.spyOn(talk, "getClientRects").mockReturnValue([]);
+    vi.spyOn(talk, "offsetWidth", "get").mockReturnValue(0);
+    // Deliberately retain View underneath, as the browser's programmatic opener does.
+    fireEvent.click(talk);
+    await screen.findByRole("dialog", { name: "Talk track" });
+    expect(screen.getByTestId("view-pop")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Talk track" })).toBeNull());
+    expect(screen.getByTestId("app")).toHaveClass("app--presenter");
+    expect(screen.getByTestId("view-pop")).toBeInTheDocument();
+    // Talk's own trigger is Menu-only here, so focus goes to that visible fallback.
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+    // View remains the active underlying surface; its own Escape restores View focus.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("view-pop")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("view-menu")).toHaveFocus());
+    expect(screen.getByTestId("app")).toHaveClass("app--presenter");
+  });
+
+  it("gives an open Menu one Cast control without a duplicated id", async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByTestId("menu-button"));
+    const sheet = screen.getByTestId("menu-sheet");
+    expect(within(sheet).getByRole("combobox", { name: "Cast", exact: true })).not.toHaveAttribute("id");
+    expect(document.querySelectorAll('[id="sheet-cast"]')).toHaveLength(0);
+    expect(within(sheet).getByLabelText("Cast", { selector: "select" })).toBeInTheDocument();
+  });
+
+  it.each(["Present", "Help", "Talk track", "Reset"])("restores Menu focus after compact %s", async (name) => {
+    render(<App />);
+    const menu = await screen.findByTestId("menu-button");
+    await userEvent.click(menu);
+    await userEvent.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name, exact: true }));
+    await waitFor(() => expect(menu).toHaveFocus(), { timeout: 3000 });
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("restores View focus only while its direct trigger is visible after a compact resize", async () => {
+    render(<App />);
+    const view = await screen.findByTestId("view-menu");
+    await userEvent.click(view);
+    // A responsive ancestor can hide the button without zeroing its own width.
+    view.closest(".top-menu__row").style.display = "none";
+    vi.spyOn(view, "getClientRects").mockReturnValue([]);
+    vi.spyOn(view, "offsetWidth", "get").mockReturnValue(0);
+    fireEvent.keyDown(screen.getByTestId("view-pop"), { key: "Escape" });
+    expect(screen.queryByTestId("view-pop")).toBeNull();
+    await waitFor(() => expect(view).not.toHaveFocus());
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
   });
 
   it("puts theme and text size in one View menu with accessible stepper names", async () => {

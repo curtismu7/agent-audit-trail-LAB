@@ -346,6 +346,7 @@ try {
   const mediumBody = await page.getByTestId('scenario-story').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   check((await page.locator('html').getAttribute('style')).includes('--fs: 16px') && mediumBody === 16, 'text size Medium restores the default');
   await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'view-menu');
   check((await page.getByTestId('view-pop').count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'view-menu', 'View closes with Escape and restores its button focus');
   await page.keyboard.press('p');
   await page.getByTestId('view-menu').click();
@@ -356,7 +357,7 @@ try {
   check((await page.locator('[data-testid="app"][class~="app--presenter"]').count()) === 0, 'Escape outside the header still leaves presenter mode after View closes');
   await page.keyboard.press('p');
   const presenterBody = await page.getByTestId('scenario-story').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  check(presenterBody > 14, 'presenter mode enlarges body copy');
+  check(presenterBody === mediumBody * 1.125, `presenter mode enlarges body copy from computed Medium (${mediumBody}px to ${presenterBody}px)`);
   await page.keyboard.press('p');
   await page.getByTestId('view-menu').click();
   await page.getByTestId('view-font-S').click();
@@ -369,6 +370,7 @@ try {
   await page.getByTestId('menu-button').click();
   await page.locator('#main').focus();
   await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'menu-button');
   check((await page.getByTestId('menu-button').getAttribute('aria-expanded')) === 'false' && (await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'menu-button', 'Escape outside the header closes Menu and restores focus');
   check((await page.locator('a.shelf-link').count()) === 0, 'no fabricated Shelf link on an isolated lab without SHELF_URL');
   let n = 0;

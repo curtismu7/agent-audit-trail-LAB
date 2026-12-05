@@ -66,7 +66,7 @@ Other variables: `VITE_PORT` (Vite dev server, default 6610, `npm run dev --work
 
 ## Mock and live modes
 
-The header has a **Mock | Real** segmented control on every page, and the opening modal and the `mode: mock` chip show the mode. Mock is seeded, in-process data: scenarios append fresh synthetic events, the tamper demo works on a copy, Reset rebuilds the store. Real is unavailable as described above. Theme and text size are in the shared **View** menu; the phone **Menu** sheet carries the six views, Cast, Shelf and the other tools.
+The header has a **Mock | Real** segmented control on every page, and the opening modal names the mode. The visually hidden `mode: mock` text remains available to screen readers and the DEMO badge stays in the header. Mock is seeded, in-process data: scenarios append fresh synthetic events, the tamper demo works on a copy, Reset rebuilds the store. Real is unavailable as described above. Theme and text size are in the shared **View** menu; the phone **Menu** sheet carries the six views, Cast, Shelf and the other tools.
 
 ## Health, doctor and reset
 
@@ -75,7 +75,7 @@ npm run doctor   # Node 26, bind, mode, shared settings file, diagram data, port
 npm run reset    # rebuilds the seeded store and hash chain of a running server
 ```
 
-`GET /api/health` returns `demo-health/1`. `npm run reset` (optionally `AUDIT_TRAIL_WORKSPACE=<id>` and `--vertical=banking`) and `POST /api/reset` reset the server state. The header **Reset** button does the same and also puts the diagram boxes back where they started (box positions live in the page). The workspace id comes in `X-Workspace-Id` (1-32 characters of a-z, 0-9, hyphen; default `default`); each browser tab sends its own, at most 50 workspaces are held in memory, least recently used dropped. Presenter mode: press `P` (Escape leaves; a chord with Ctrl, Meta or Alt, a held key, and typing into a field are ignored) or use the header button; it enlarges text and hides secondary detail, and the mode chip stays. The talk track is generated from data (`npm run talk-track` writes `docs/talk-track.md` from `content/talk-track.json`; a test fails if they drift).
+`GET /api/health` returns `demo-health/1`. `npm run reset` (optionally `AUDIT_TRAIL_WORKSPACE=<id>` and `--vertical=banking`) and `POST /api/reset` reset the server state. The header **Reset** button does the same and also puts the diagram boxes back where they started (box positions live in the page). The workspace id comes in `X-Workspace-Id` (1-32 characters of a-z, 0-9, hyphen; default `default`); each browser tab sends its own, at most 50 workspaces are held in memory, least recently used dropped. Presenter mode: press `P` (Escape leaves; a chord with Ctrl, Meta or Alt, a held key, and typing into a field are ignored) or use the header button; it enlarges text and hides secondary detail, and the accessible mode text stays. The talk track is generated from data (`npm run talk-track` writes `docs/talk-track.md` from `content/talk-track.json`; a test fails if they drift).
 
 ## Docker (optional)
 
@@ -93,7 +93,7 @@ npm test    # server (node --test test/*.test.js), web (vitest), scripts
 
 The shared checks are run by hand, because the scripts are not shipped into this repo's CI: `bash <AI-DEMO-Standalone>/scripts/check-drift.sh .`, `bash <AI-DEMO-Standalone>/scripts/check-css.sh .` and `node <demo-kit-base>/scripts/conformance.mjs . --new` (it reports two advisory rule 18 warnings on purpose: the SE k8s build is deferred). `npm run e2e` drives the built UI in a real browser (Playwright, Chromium; it is also a CI job, and it needs nothing outside this repo); `npm run mutation-check` breaks key behaviours on a temporary copy and expects the tests to fail (slow, not part of `npm test`).
 
-On Node 26: 303 tests pass (160 server, 98 web, 45 scripts), 1 server test skipped.
+On Node 26: 331 tests pass (170 server, 116 web, 45 scripts), 1 server test skipped.
 
 ## Troubleshooting
 
@@ -113,7 +113,7 @@ On Node 26: 303 tests pass (160 server, 98 web, 45 scripts), 1 server test skipp
 
 ### The UI
 
-Six tabs, a `mode: mock` header on every one (and a MOCK modal on opening), a DEMO badge, dark and light themes (no purple), usable at 375px:
+Six tabs, accessible `mode: mock` text on every one (and a MOCK modal on opening), a visible DEMO badge, dark and light themes (no purple), usable at 375px:
 
 - **Story**: scenario picker and Run. Shows the plain-English "who did what through which agent" sentence, the delegation chain drawn as human -> agent hop(s) -> tool, the facts with the event ids they came from, the hops present or missing, and the per-action timeline with ORPHAN and gap markers and a `session-inferred` label on links that are inference, not proof.
 - **Events**: search (source, type, agent, human, tool, decision, trace, session, orphaned, days, page size) with cursor pagination, the summary counts, and a raw event viewer: the normalized envelope next to the source's own record. Hidden characters show as `[U+XXXX]`; token events carry a MOCK-ISSUED badge.

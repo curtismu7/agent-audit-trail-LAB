@@ -68,14 +68,15 @@ try {
       await sheet.locator('.verify[data-status="verified"]').waitFor({ state: 'visible' });
       assert.equal(await sheet.locator('.verify[data-status="verified"]').count(), 1, 'Verified is visible when the sheet opens');
       assert.equal(await sheet.locator('select[aria-label="Cast"]').count(), 1, 'one accessible sheet Cast selector');
+      assert.equal(await sheet.locator('select[aria-label="Cast"]').evaluate((el) => el.labels.length === 1 && el.labels[0].contains(el)), true, 'the visible Cast label controls its select');
+      assert.equal(await page.locator('[id]').evaluateAll((els) => { const ids = els.map((el) => el.id); return new Set(ids).size !== ids.length; }), false, 'no duplicate IDs while the two child slots are rendered');
     }
     await menu.focus();
     await page.keyboard.press('Escape');
     await sheet.waitFor({ state: 'detached' });
     assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'sheet Escape closes Menu');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'menu-button', 'sheet Escape restores toggle focus');
-    assert.equal(await page.locator('#sheet-vertical-select').count(), 0, 'Cast never has a duplicated ID');
-    assert.equal(await page.locator('[id]').evaluateAll((els) => { const ids = els.filter((el) => el.offsetParent !== null).map((el) => el.id); return new Set(ids).size !== ids.length; }), false, 'no duplicate rendered IDs');
+    assert.equal(await page.locator('[id]').evaluateAll((els) => { const ids = els.map((el) => el.id); return new Set(ids).size !== ids.length; }), false, 'no duplicate IDs after Menu closes');
     for (const id of ['mode-header', 'mode-badge']) assert.ok(await page.getByTestId(id).evaluate((el) => getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden'), `${id} accessible at ${width}`);
     const layout = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, height: document.querySelector('.shell-bar').getBoundingClientRect().height }));
     assert.equal(layout.scroll, width, `no shell overflow at ${width}`);
@@ -87,12 +88,15 @@ try {
   await page.locator('.app').evaluate((el) => { const frame = document.createElement('div'); frame.style.width = '900px'; frame.style.margin = '0 auto'; el.before(frame); frame.append(el); });
   const framed = await page.evaluate(() => ({ viewport: innerWidth, shell: document.querySelector('.shell-bar').getBoundingClientRect().width }));
   assert.ok(framed.shell < 1200, `framed header is narrower than its viewport: ${JSON.stringify(framed)}`);
+  assert.equal(await page.getByRole('navigation', { name: 'Views', exact: true }).isVisible(), true, 'direct views remain in a 900px shell container');
+  for (const id of ['presenter', 'help-link', 'view-menu']) assert.equal(await page.getByTestId(id).isVisible(), true, `${id} remains direct in a 900px shell container`);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1600, 'framed header has no page overflow');
   await menu.click();
   assert.equal(await menu.isVisible(), true, 'Menu is visible in the full-width shell container');
   assert.equal(await sheet.isVisible(), true, 'Menu opens in the framed shell container');
   await page.keyboard.press('Escape');
-  await page.locator('.app').evaluate((el) => { const frame = el.parentElement; frame.before(el); frame.remove(); });
   await page.screenshot({ path: process.env.SHELL_SHOTS ? `${process.env.SHELL_SHOTS}/shell-framed.png` : path.join(os.tmpdir(), 'aat-shell-framed.png') });
+  await page.locator('.app').evaluate((el) => { const frame = el.parentElement; frame.before(el); frame.remove(); });
   await page.setViewportSize({ width: 375, height: 900 });
   for (const width of [899, 768, 601, 600, 375]) {
     await page.setViewportSize({ width, height: 900 });
@@ -120,21 +124,45 @@ try {
   await page.getByTestId('view-font-M').click();
   await page.getByTestId('view-font-L').click();
   await page.keyboard.press('Escape');
-  for (const width of [1600, 1280, 375]) {
+  for (const width of [1600, 1280, 1200, 1100, 901, 900, 899, 768, 601, 600, 375]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `largest standard text size has no page overflow at ${width}`);
     console.log(`PASS largest standard text size, no page overflow at ${width}px`);
   }
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.getByTestId('view-menu').click();
+  await page.getByTestId('view-font-M').click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('p');
+  await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('[data-testid="scenario-story"]')).fontSize) === 18);
+  for (const width of [1600, 1280, 1200, 1100, 901, 900, 899, 768, 601, 600, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `presenter Medium has no page overflow at ${width}`);
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.keyboard.press('p');
+  await page.getByTestId('view-menu').click();
   await page.getByTestId('view-font-S').click();
   await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--fs').trim() === '14px');
   await page.keyboard.press('Escape');
-  const tooSmall = await page.evaluate(() => [...document.querySelectorAll('header *, main *')].filter((el) => {
+  const textBelowFloor = () => [...document.querySelectorAll('.app *')].filter((el) => {
     const s = getComputedStyle(el);
-    return el.offsetParent !== null && !el.closest('.jdec') && el.textContent.trim() && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()) && s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.fontSize) < 13;
-  }).map((el) => ({ element: el.tagName, className: el.className, px: getComputedStyle(el).fontSize })));
-  assert.deepEqual(tooSmall, [], 'all lab-owned small text is at least 13px computed');
+    return el.offsetParent !== null && el.textContent.trim() && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()) && s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.fontSize) < 13;
+  }).map((el) => ({ element: el.tagName, className: el.className, px: getComputedStyle(el).fontSize }));
+  const pageTooSmall = await page.evaluate(textBelowFloor);
+  assert.deepEqual(pageTooSmall, [], 'all page small text is at least 13px computed');
+  await page.getByTestId('help-link').click();
+  await page.getByRole('dialog', { name: 'Help', exact: true }).waitFor();
+  const helpTooSmall = await page.getByTestId('help-dialog').evaluate(textBelowFloor);
+  assert.deepEqual(helpTooSmall, [], 'all Help text is at least 13px computed');
+  await page.keyboard.press('Escape');
+  await page.getByRole('navigation', { name: 'Views', exact: true }).getByRole('link', { name: 'Events', exact: true }).click();
+  await page.getByTestId('event-row').first().waitFor();
+  await page.getByTestId('event-row').first().getByRole('button').click();
+  await page.getByTestId('raw-event').waitFor();
+  const rawTooSmall = await page.getByTestId('raw-event').evaluate(textBelowFloor);
+  assert.deepEqual(rawTooSmall, [], 'all raw Form text is at least 13px computed');
+  await page.getByRole('navigation', { name: 'Views', exact: true }).getByRole('link', { name: 'Story', exact: true }).click();
   await page.getByTestId('view-menu').click();
   await page.getByTestId('view-font-M').click();
   await page.keyboard.press('Escape');
@@ -151,10 +179,50 @@ try {
   for (const width of [1280, 1100, 901, 900]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `60-character brand has no overflow at ${width}`);
-    assert.ok(await page.locator('.shell-brand h1').evaluate((el) => el.scrollWidth >= el.clientWidth), 'long brand clips within its allocated space');
+    assert.ok(await page.locator('.shell-brand h1').evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'), 'long brand ellipsizes within its allocated space');
   }
+  await page.locator('.shell-brand h1').evaluate((el) => { el.textContent = 'Agent Audit Trail'; });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.keyboard.press('p');
+  await menu.click();
+  await page.getByTestId('help-link').click();
+  await page.getByRole('dialog', { name: 'Help', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Help', exact: true }).waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'help-link');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'true', 'Help Escape leaves Menu underneath');
+  assert.equal(await page.locator('.app--presenter').count(), 1, 'Help Escape leaves presenter mode on');
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'the next Escape closes Menu');
+  assert.equal(await page.locator('.app--presenter').count(), 1, 'Menu Escape leaves presenter mode on');
+  await page.getByTestId('view-menu').click();
+  // Open the Menu-only Talk control without a pointer-outside event, retaining View.
+  await page.getByTestId('menu-button').evaluate((button) => button.click());
+  await page.getByTestId('menu-sheet').getByRole('button', { name: 'Talk track', exact: true }).evaluate((button) => button.click());
+  await page.getByRole('dialog', { name: 'Talk track', exact: true }).waitFor();
+  assert.equal(await page.getByTestId('view-pop').isVisible(), true, 'Talk opens with View underneath');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Talk track', exact: true }).waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.app--presenter').count(), 1, 'Talk Escape leaves presenter mode on');
+  assert.equal(await page.getByTestId('view-pop').isVisible(), true, 'Talk Escape leaves only the underlying View surface');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'menu-button');
+  await page.setViewportSize({ width: 768, height: 900 });
+  assert.equal(await page.getByTestId('view-pop').isVisible(), true, 'the View beneath Talk remains open before the compact transition');
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'menu-button');
+  assert.equal(await page.getByTestId('view-pop').count(), 0, 'Escape after a compact resize closes View without hidden focus');
+  await page.keyboard.press('p');
+  for (const name of ['Present', 'Help', 'Talk track', 'Reset']) {
+    await menu.click();
+    await sheet.getByRole('button', { name, exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'menu-button');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', `compact ${name} closes Menu and restores focus`);
+    if (await page.getByRole('dialog').count()) await page.keyboard.press('Escape');
+  }
+  await page.keyboard.press('p');
   console.log('PASS return link, configured Shelf, unique Cast, accessibility mode text, small text and release notes');
-  console.log('PASS compact navigation focus and 60-character brand at every required desktop width');
+  console.log('PASS compact navigation/action focus, modal precedence, and 60-character brand at every required desktop width');
 } finally {
   if (browser) await browser.close();
   server.kill();
