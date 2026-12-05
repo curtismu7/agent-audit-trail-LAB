@@ -12,8 +12,8 @@ test('the shared stylesheet is vendored and loads before the app stylesheet; app
   const css = read('web/src/app.css');
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(css), 'no colour literal');
   assert.ok(!/prefers-color-scheme/.test(css)); assert.ok(!/!important/.test(css)); assert.ok(!/font-style:\s*italic/.test(css));
-  const widths = [...css.matchAll(/@media \((?:max|min)-width: (\d+)px\)/g)].map((m) => m[1]);
-  assert.ok(widths.length > 0 && widths.every((w) => w === '600' || w === '900'), widths.join());
+  const widths = [...css.matchAll(/@media[^{]+/g)].flatMap((query) => [...query[0].matchAll(/(?:max|min)-width: (\d+)px/g)].map((m) => m[1]));
+  assert.ok(widths.length > 0 && widths.every((w) => w === '899' || w === '600' || w === '900'), widths.join());
   assert.ok(!/purple|violet|magenta|indigo/i.test(css));
   const main = read('web/src/main.jsx');
   assert.ok(main.indexOf('standalone-ui.css') > 0 && main.indexOf('standalone-ui.css') < main.indexOf('app.css'));

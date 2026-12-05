@@ -2,9 +2,10 @@
 # Checks that the vendored stylesheet is byte-identical to the family's canonical standalone-ui.css, and has not been
 # hand-edited since it was vendored.
 #
-# Canonical copy, first match wins: STANDALONE_UI_CANONICAL (a path), then
-# $HOME/Development/AI-DEMO-Standalone/shared/standalone-ui.css, then (CI, or any machine without the meta repo) a fresh
-# download of shared/standalone-ui.css from the meta repo's main on GitHub (STANDALONE_UI_CANONICAL_URL overrides the URL,
+# Canonical copy, first match wins: an explicit STANDALONE_UI_CANONICAL path, then
+# a fresh download from the immutable canonical commit below.
+# An explicit local path is for intentional local verification; the default never reads mutable shared main
+# (STANDALONE_UI_CANONICAL_URL overrides the URL,
 # STANDALONE_UI_NO_FETCH=1 turns the download off). If the download itself fails (offline, GitHub down) the script says so
 # and falls back to the pinned hash alone, so an outage never turns CI red.
 # An older copy (canonical moved on) follows conversion (final UI standard section 6): a converted app
@@ -18,8 +19,8 @@
 set -u
 copy_rel="web/src/styles/standalone-ui.css"   # <- the one line that differs per repo: where the vendored copy lives
 root="$(cd "$(dirname "$0")/.." && pwd)"
-canonical="${STANDALONE_UI_CANONICAL:-$HOME/Development/AI-DEMO-Standalone/shared/standalone-ui.css}"
-canonical_url="${STANDALONE_UI_CANONICAL_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/main/shared/standalone-ui.css}"
+canonical="${STANDALONE_UI_CANONICAL:-}"
+canonical_url="${STANDALONE_UI_CANONICAL_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/shared/standalone-ui.css}"
 copy="$root/$copy_rel"
 pin="$root/scripts/standalone-ui.sha256"
 hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
@@ -31,7 +32,7 @@ if [ ! -f "$copy" ]; then echo "MISSING $copy_rel"; exit 1; fi
 
 source_note="$canonical"
 versions="${STANDALONE_UI_VERSIONS:-}"
-versions_url="${STANDALONE_UI_VERSIONS_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/main/scripts/ui-sheet-versions.txt}"
+versions_url="${STANDALONE_UI_VERSIONS_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/scripts/ui-sheet-versions.txt}"
 fetch() { # url, destination, pattern a real file has (an HTML error page does not)
   for attempt in 1 2 3; do
     if curl -fsSL --max-time 15 -o "$2" "$1" 2>/dev/null && grep -qE "$3" "$2"; then return 0; fi

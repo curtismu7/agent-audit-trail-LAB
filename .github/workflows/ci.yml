@@ -32,7 +32,7 @@ jobs:
       - run: npm run build
       - run: npm test
       # The vendored shared stylesheet must match the hash pinned when it was last re-vendored.
-      - run: STANDALONE_UI_CANONICAL_URL=https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/main/shared/standalone-ui.css bash scripts/check-ui-standard.sh
+      - run: STANDALONE_UI_CANONICAL_URL=https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/shared/standalone-ui.css bash scripts/check-ui-standard.sh
 
   doctor:
     runs-on: ubuntu-latest
@@ -48,6 +48,7 @@ jobs:
 
   e2e:
     # Real chromium against the real server (the server serves web/dist, so build first; the port is chosen from 6620-6629, never fixed).
+    # The layout probe also runs here: viewport/container boundaries, long branding, keyboard and type floors.
     # Pins presenter mode, the Live note, box-position Reset and the 375px layout, which vitest cannot see. mutation-check stays a by-hand run (slow).
     runs-on: ubuntu-latest
     steps:
@@ -59,6 +60,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
+      - run: npm run e2e:shell
 
   forbidden-strings:
     runs-on: ubuntu-latest
