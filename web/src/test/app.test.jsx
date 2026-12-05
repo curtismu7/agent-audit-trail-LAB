@@ -42,7 +42,7 @@ describe("App", () => {
     const nav = screen.getByRole("navigation", { name: "Views" });
     for (const name of ["Story", "Events", "Retention", "Tools", "Integrity", "Diagram"]) {
       await userEvent.click(within(nav).getByRole("link", { name }));
-      expect(within(nav).getByRole("link", { name })).toHaveAttribute("aria-current", "page"); // shell-nav pill marks the current view
+      expect(within(nav).getByRole("link", { name })).toHaveAttribute("aria-current", "page"); // shell navigation marks the current view
       expect(screen.queryByTestId("sim-banner")).toBeNull();
       expect(document.querySelector(".banner")).toBeNull();
       expect(screen.queryByRole("region", { name: "Simulation notice" })).toBeNull();
@@ -82,7 +82,7 @@ describe("App", () => {
     expect((await screen.findByTestId("mode-modal")).dataset.mode).toBe("mock");
     await userEvent.click(screen.getByTestId("mode-modal-ok"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "real");
+    await userEvent.click(screen.getByTestId("mode-real"));
     await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
     const modal = screen.getByTestId("mode-modal");
     expect(modal).toHaveTextContent(/REAL/);
@@ -160,14 +160,13 @@ describe("App", () => {
     const nav = screen.getByRole("navigation", { name: "Views" });
     for (const name of ["Story", "Events", "Retention", "Tools", "Integrity", "Diagram"]) {
       await userEvent.click(within(nav).getByRole("link", { name }));
-      const mode = screen.getByTestId("mode-select");
-      expect(mode).toHaveValue("mock");
+      expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     }
     expect(screen.getByTestId("live-note")).not.toBeVisible();
     // Rule 19: Real is disabled with the server's reason; switching is impossible and the page stays mock.
-    const realOption = screen.getByTestId("mode-select").querySelector('option[value="real"]');
-    expect(realOption).toBeDisabled();
-    expect(screen.getByTestId("mode-select")).toHaveAccessibleDescription("");
+    const real = screen.getByTestId("mode-real");
+    expect(real).toHaveAttribute("aria-disabled", "true");
+    expect(real).toHaveAttribute("title", "Live mode is not available in this app: no live audit source (server answer).");
     expect(screen.getByTestId("mode-header")).toHaveTextContent("mock");
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
   });
@@ -182,10 +181,10 @@ describe("App", () => {
     });
     render(<App />);
     await screen.findByTestId("version");
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "real");
+    await userEvent.click(screen.getByTestId("mode-real"));
     await waitFor(() => expect(screen.getByTestId("mode-header")).toHaveTextContent("real"));
     // data reloaded after the switch (the select reflects the server's answer)
-    expect(screen.getByTestId("mode-select")).toHaveValue("real");
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true");
   });
   it("rule 19: a refused switch shows the server's 409 reason and the page stays mock", async () => {
     globalThis.fetch = vi.fn((url, init) => (url === "/api/mode" && init?.method === "POST"
@@ -195,7 +194,7 @@ describe("App", () => {
         : route(url, init)));
     render(<App />);
     await screen.findByTestId("version");
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "real");
+    await userEvent.click(screen.getByTestId("mode-real"));
     await waitFor(() => expect(globalThis.fetch.mock.calls.some(([u, i]) => u === "/api/mode" && i?.method === "POST")).toBe(true));
     expect(screen.getByTestId("mode-header")).toHaveTextContent("mock");
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
@@ -203,13 +202,13 @@ describe("App", () => {
   it("still keeps Real unavailable when the server cannot be asked", async () => {
     globalThis.fetch = vi.fn((url, init) => (url === "/api/info" ? Promise.reject(new Error("down")) : route(url, init)));
     render(<App />);
-    await waitFor(() => expect(screen.getByTestId("mode-select")).toBeInTheDocument());
-    expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId("mode-seg")).toBeInTheDocument());
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByTestId("mode-modal")).toBeNull(); // the mode is not known, so no MOCK is claimed
   });
   it("keeps the mode header in presenter mode", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Presenter mode (P)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Present" }));
     expect(screen.getByTestId("app")).toHaveClass("app--presenter");
     expect(screen.getByTestId("mode-header")).toBeVisible();
     await userEvent.click(screen.getByTestId("presenter"));
@@ -235,7 +234,7 @@ describe("App", () => {
     }
     fireEvent.keyDown(window, { key: "p", repeat: true });
     expect(app).not.toHaveClass("app--presenter");
-    await userEvent.click(screen.getByRole("link", { name: "Events" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Events" }));
     const field = await screen.findByLabelText("Tool");
     // One key at a time: "pP" in one go would toggle twice and end off even without the typing guard.
     await userEvent.type(field, "p");
@@ -288,7 +287,7 @@ describe("App", () => {
   });
   it("search: sends only the filters set, and shows the server's clamp note", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("link", { name: "Events" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Events" }));
     await screen.findByText("an event");
     fireEvent.change(screen.getByLabelText("Tool"), { target: { value: "issue_refund" } });
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -298,26 +297,26 @@ describe("App", () => {
   });
   it("opens the raw viewer from a result row", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("link", { name: "Events" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Events" }));
     await userEvent.click(await screen.findByRole("button", { name: /Open raw event ev-1/ }));
     expect(await screen.findByTestId("raw-event")).toBeInTheDocument();
   });
   it("retention tab shows the naive zero next to the clamped answer", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("link", { name: "Retention" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Retention" }));
     expect(await screen.findByTestId("naive")).toHaveTextContent("0 events");
     expect(screen.getByTestId("tool-answer")).toHaveTextContent("clamped to 7 days");
     expect(screen.getByRole("heading", { name: /Retention window/ })).toHaveTextContent("UNVERIFIED");
   });
   it("tools tab lists exactly what the endpoint advertises and states the read-only lesson", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("link", { name: "Tools" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Tools" }));
     expect(await screen.findByText("3 tools advertised")).toBeInTheDocument();
     expect(screen.getByTestId("readonly-lesson")).toHaveTextContent(/exposes exactly what is implemented/);
   });
   it("tools tab shows the JSON-RPC request and response through the shared JsonPane", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("link", { name: "Tools" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Tools" }));
     await screen.findByText("3 tools advertised");
     await userEvent.click(screen.getByRole("button", { name: "Call tool" }));
     const result = await screen.findByTestId("rpc-result");
@@ -329,7 +328,7 @@ describe("App", () => {
   });
   it("integrity tab shows the tamper change through the shared JsonPane", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("link", { name: "Integrity" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Integrity" }));
     await userEvent.click(screen.getByRole("button", { name: "Tamper with a copy" }));
     const change = await screen.findByTestId("tamper-change");
     expect(change).toHaveTextContent("agent-forged");

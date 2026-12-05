@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Real-browser run of the web UI against the real server, which serves the UI itself (server/src/index.js).
-// Covers 1280 and 375 px, light and dark, the Mock | Live toggle, presenter mode (button and P / Escape), the diagram (data-driven, box
+// Covers 1280 and 375 px, light and dark, the Mock | Real control, presenter mode (button and P / Escape), the diagram (data-driven, box
 // positions, Reset, label overlap) and a keyboard run with focus kept on the Run button.
 //
 //   npm run build          (once; the server serves web/dist)
@@ -11,6 +11,7 @@
 // The run makes no outbound request: any request that leaves the origin fails a check.
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,12 +35,15 @@ if (process.env.E2E_PORT) {
 }
 const base = `http://127.0.0.1:${port}`;
 if (!fs.existsSync(path.join(root, 'web', 'dist', 'index.html'))) { console.error('Run `npm run build` first.'); process.exit(2); }
-const env = { ...process.env, AUDIT_TRAIL_PORT: String(port), STANDALONE_ENV: path.join(root, '.data', 'no-such-settings-file') }; // the run never reads the real shared settings file
+const env = { ...process.env, AUDIT_TRAIL_PORT: String(port), HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'aat-e2e-home-')), STANDALONE_ENV: '/nonexistent/none' }; // the run never reads real settings
 delete env.AUDIT_TRAIL_BIND;
 const server = spawn(process.execPath, ['server/src/index.js'], { cwd: root, env, stdio: 'inherit' });
 let up = false;
 for (let i = 0; i < 120 && !up; i++) { try { up = (await fetch(`${base}/api/health`)).ok; } catch { await sleep(500); } }
 if (!up) { server.kill(); console.error('server did not start'); process.exit(2); }
+const info = await (await fetch(`${base}/api/info`)).json();
+if (info.source !== 'mock') { server.kill(); console.error('isolated server is not Mock'); process.exit(2); }
+console.log('PASS  isolated /api/info reports source: mock');
 fs.mkdirSync(shots, { recursive: true });
 
 const SCENARIOS = [
@@ -65,7 +69,15 @@ try {
   const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: true });
   const active = () => page.evaluate(() => `${document.activeElement?.tagName}|${document.activeElement?.textContent?.trim().slice(0, 40)}`);
   const status = () => page.getByTestId('run-status').innerText();
-  const tab = (name) => page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name, exact: true }).click();
+  const tab = async (name) => {
+    const desktop = page.getByRole('navigation', { name: 'Views' });
+    if (await desktop.isVisible()) await desktop.getByRole('link', { name, exact: true }).click();
+    else {
+      if (!(await page.getByTestId('menu-sheet').isVisible())) await page.getByTestId('menu-button').click();
+      await page.getByRole('navigation', { name: 'Menu views' }).getByRole('link', { name, exact: true }).click();
+      await page.getByTestId('menu-button').click();
+    }
+  };
   const run = async (id) => {
     await page.locator('#scenario-select').selectOption(id);
     await page.getByRole('button', { name: 'Run', exact: true }).click();
@@ -76,7 +88,8 @@ try {
   const noScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
   await page.goto(`${base}/`);
-  await page.getByTestId('mode-badge').waitFor();
+  await page.getByTestId('app').waitFor();
+  await page.getByTestId('mode-mock').waitFor();
   // The Real-or-mock modal opens the page: MOCK, one short line, and it must be closed before anything else is clicked (its backdrop covers the page).
   await page.getByTestId('mode-modal').waitFor();
   const modalText = await page.getByTestId('mode-modal').innerText();
@@ -86,44 +99,42 @@ try {
   await page.getByTestId('mode-modal-ok').click();
   check((await page.getByTestId('mode-modal').count()) === 0, 'Got it closes the modal');
   check((await page.getByTestId('sim-banner').count()) === 0 && (await page.locator('.banner').count()) === 0, 'no simulation banner on the page');
-  check((await page.getByTestId('mode-badge').innerText()).includes('DEMO'), 'header shows the DEMO badge');
-  check(/mock/i.test(await page.getByTestId('mode-header').innerText()), 'mode header says mock');
+  check((await page.getByTestId('mode-badge').innerText()).includes('DEMO') && /mock/i.test(await page.getByTestId('mode-header').innerText()), 'the demo and mode evidence stay available to assistive technology');
+  check(await page.getByTestId('mode-mock').isVisible() && (await page.getByTestId('mode-mock').getAttribute('aria-pressed')) === 'true', 'the shared Mode control shows mock selected');
   const csp = (await (await fetch(`${base}/`)).headers.get('content-security-policy')) || '';
   check(/script-src 'self'/.test(csp) && !/unsafe-eval/.test(csp), 'the page is served with a same-origin CSP');
   await page.waitForFunction(() => document.querySelector('#scenario-select')?.options.length > 0);
   check(await noScroll(), 'no horizontal page scroll at 1280px (Story)');
 
-  // Rule 19 Mock | Real control on every tab (TopMenu v2: a select, Real option disabled
-  // with the server's honest reason; this lab is mock only). The page stays mock.
+  // Rule 19 Mock | Real segmented control on every tab; this lab is mock only.
   for (const t of TABS) {
     await tab(t);
-    const sel = page.getByTestId('mode-select');
-    const realOption = sel.locator('option[value="real"]');
-    await sel.waitFor();
-    check(await sel.isVisible()
-      && (await sel.getAttribute('aria-label')) === 'Mock or Real'
-      && (await sel.inputValue()) === 'mock'
-      && await realOption.evaluate((el) => el.disabled === true),
+    const mock = page.getByTestId('mode-mock');
+    const real = page.getByTestId('mode-real');
+    await mock.waitFor();
+    check(await mock.isVisible() && (await mock.getAttribute('aria-pressed')) === 'true'
+      && (await real.getAttribute('aria-disabled')) === 'true',
       `Mock | Real control visible on the ${t} tab, Mock selected, Real disabled`);
   }
   await tab('Story');
   check(!(await page.getByTestId('live-note').isVisible()), 'no mode message before the control is used');
-  const realTitle = await page.locator('[data-testid="mode-select"] option[value="real"]').getAttribute('title');
+  const realTitle = await page.getByTestId('mode-real').getAttribute('title');
   check(!!realTitle && realTitle.length > 0, 'Real carries an honest disabled reason in its tooltip');
   const modeReq = await page.request.post(`http://127.0.0.1:${port}/api/mode`, { data: { source: 'real' }, headers: { origin: `http://127.0.0.1:${port}` } });
   const modeRes = { status: modeReq.status(), body: await modeReq.json() };
   check(modeRes.status === 409 && modeRes.body.source === 'mock' && modeRes.body.realAvailable === false, 'POST /api/mode {source:"real"} answers 409 and the server stays mock');
-  check((await page.getByTestId('mode-select').inputValue()) === 'mock' && /mock/i.test(await page.getByTestId('mode-header').innerText()), 'the page stays in mock mode');
-  await page.getByTestId('mode-select').selectOption('mock');
-  check((await page.getByTestId('mode-select').inputValue()) === 'mock' && !(await page.getByTestId('live-note').isVisible()), 'selecting Mock keeps mock and shows no message');
+  check((await page.getByTestId('mode-mock').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('mode-modal').count()) === 0, 'a server-only Real refusal leaves the page in Mock without a spurious modal');
+  await page.getByTestId('mode-mock').click();
+  check((await page.getByTestId('mode-mock').getAttribute('aria-pressed')) === 'true' && !(await page.getByTestId('live-note').isVisible()), 'selecting Mock keeps mock and shows no message');
 
   // No simulation banner on any tab; the mode header says mock instead.
-  for (const t of TABS) { await tab(t); check((await page.getByTestId('sim-banner').count()) === 0 && /mock/i.test(await page.getByTestId('mode-header').innerText()), `no simulation banner, mode header says mock, on the ${t} tab`); }
+  for (const t of TABS) { await tab(t); check((await page.getByTestId('sim-banner').count()) === 0 && (await page.getByTestId('mode-mock').getAttribute('aria-pressed')) === 'true', `no simulation banner, Mock remains selected, on the ${t} tab`); }
   await tab('Story');
 
   // Keyboard only: skip link, then Tab to Run, Enter on the default scenario.
   await page.goto(`${base}/`);
-  await page.getByTestId('mode-badge').waitFor();
+  await page.getByTestId('app').waitFor();
+  await page.getByTestId('mode-mock').waitFor();
   await page.getByTestId('app').waitFor();
   check((await page.getByTestId('mode-modal').count()) === 0, 'a reload in the same browser session does not bring the modal back');
   await page.keyboard.press('Tab');
@@ -197,7 +208,7 @@ try {
   check(await page.getByTestId('raw-event').locator('pre.json').count() === 2, 'the JSON view shows the envelope and the source record as JSON text');
   await page.getByRole('button', { name: /^Join/ }).click();
   await page.getByTestId('who').waitFor();
-  check(await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Story', exact: true }).getAttribute('aria-current') === 'page', 'Join from a raw event opens the story tab');
+  check(await page.getByTestId('who').isVisible() && await page.getByTestId('sentence').isVisible(), 'Join from a raw event opens the story tab');
   // A token event shows the MOCK-ISSUED label.
   await tab('Events');
   await page.getByLabel('Source', { exact: true }).selectOption('token');
@@ -281,7 +292,11 @@ try {
   await page.mouse.move(restored.x + restored.width / 2, restored.y + restored.height / 2);
   await page.mouse.down(); await page.mouse.move(restored.x + restored.width / 2 + 50, restored.y + restored.height / 2 + 40, { steps: 5 }); await page.mouse.up();
   check(Math.abs((await pos('Audit tools')).x - startPos.x) > 20, 'the box was moved again before the header Reset');
-  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  if (await page.getByTestId('reset').isVisible()) await page.getByTestId('reset').click();
+  else {
+    if (!(await page.getByTestId('menu-sheet').isVisible())) await page.getByTestId('menu-button').click();
+    await page.getByTestId('menu-sheet').getByRole('button', { name: 'Reset', exact: true }).click();
+  }
   await page.waitForFunction(() => /^Reset:/.test(document.querySelector('[data-testid="run-status"]').textContent));
   await tab('Diagram');
   const afterReset = await pos('Audit tools');
@@ -291,15 +306,19 @@ try {
   await page.getByTestId('verdict-live store').waitFor();
   check(/verified/.test(await page.getByTestId('verdict-live store').innerText()), 'after Reset the new chain verifies');
 
-  // Presenter mode keeps the mode header.
+  // Presenter mode leaves Mock selected; at compact widths its control is in Menu.
   await tab('Story');
-  await page.getByTestId('presenter').click();
-  check(await page.locator('.app.app--presenter').count() === 1 && await page.getByTestId('mode-header').isVisible(), 'presenter mode on (button), mode header still visible');
+  if (await page.getByTestId('presenter').isVisible()) await page.getByTestId('presenter').click();
+  else {
+    if (!(await page.getByTestId('menu-sheet').isVisible())) await page.getByTestId('menu-button').click();
+    await page.getByTestId('menu-sheet').getByRole('button', { name: 'Present', exact: true }).click();
+  }
+  check(await page.locator('.app.app--presenter').count() === 1 && (await page.getByTestId('mode-mock').getAttribute('aria-pressed')) === 'true', 'presenter mode on, Mock stays selected');
   await shot('7-presenter-light');
-  await page.getByTestId('presenter').click();
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('p');
-  check(await page.locator('.app--presenter').count() === 1 && await page.getByTestId('mode-header').isVisible(), 'P turns presenter mode on and the mode header stays');
+  check(await page.locator('.app--presenter').count() === 0, 'P leaves presenter mode');
+  await page.keyboard.press('p');
+  check(await page.locator('.app--presenter').count() === 1 && (await page.getByTestId('mode-mock').getAttribute('aria-pressed')) === 'true', 'P turns presenter mode on and Mock stays selected');
   await page.keyboard.press('Escape');
   check(await page.locator('.app--presenter').count() === 0, 'Escape leaves presenter mode');
   await page.keyboard.press('Control+p'); await page.keyboard.press('Meta+p'); await page.keyboard.press('Alt+p');
@@ -314,10 +333,18 @@ try {
   await page.getByRole('button', { name: 'Clear' }).click();
   await tab('Story');
 
-  // Dark theme: every tab.
+  // Dark theme from the shared View/Menu controls: every tab.
   await run('two-hop-delegation');
-  await page.getByTestId('theme-select').selectOption('dark');
+  await page.getByTestId('view-menu').click();
+  await page.getByTestId('view-theme-dark').click();
   check((await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark', 'theme toggles to dark');
+  await page.getByTestId('view-font-L').click();
+  check((await page.locator('html').getAttribute('style')).includes('--fs: 18px'), 'text size Large scales the whole page');
+  await page.getByTestId('view-font-M').click();
+  check((await page.locator('html').getAttribute('style')).includes('--fs: 16px'), 'text size Medium restores the default');
+  await page.keyboard.press('Escape');
+  check((await page.getByTestId('view-pop').count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'view-menu', 'View closes with Escape and restores its button focus');
+  check((await page.locator('a.shelf-link').count()) === 0, 'no fabricated Shelf link on an isolated lab without SHELF_URL');
   let n = 0;
   for (const t of TABS) { await tab(t); n += 1; await sleep(400); await shot(`d${n}-${t.toLowerCase()}-dark`); }
   const ovDark = await page.evaluate(overlapSource);
@@ -326,12 +353,17 @@ try {
   // Narrow viewport (375px), both themes, every tab.
   for (const theme of ['dark', 'light']) {
     await page.setViewportSize({ width: 375, height: 800 });
-    if (theme === 'light') await page.getByTestId('theme-select').selectOption('light');
+    if (theme === 'light') {
+      await page.getByTestId('menu-button').click();
+      await page.getByTestId('sheet-theme-light').click();
+      await page.getByTestId('menu-button').click();
+      check((await page.getByTestId('menu-sheet').count()) === 0, 'the shared Menu button closes its sheet');
+    }
     await sleep(200);
     for (const t of TABS) {
       await tab(t); await sleep(300);
       check(await noScroll(), `no horizontal page scroll at 375px (${t}, ${theme})`);
-      check(await page.getByTestId('mode-select').isVisible(), `Mock | Real control visible at 375px (${t}, ${theme})`);
+      check(await page.getByTestId('mode-mock').isVisible(), `Mock | Real control visible at 375px (${t}, ${theme})`);
     }
     // The Scenario and Cast selects stay inside the picker card (they once ran a few px past its border).
     check(await page.locator('.picker select').evaluateAll((els) => els.every((el) => { const c = el.closest('.card').getBoundingClientRect(); return el.getBoundingClientRect().right <= c.right + 0.5; })), `the Scenario and Cast selects stay inside the card at 375px (${theme})`);

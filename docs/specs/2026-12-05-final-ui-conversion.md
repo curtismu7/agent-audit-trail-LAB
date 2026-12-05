@@ -18,10 +18,10 @@ Convert Agent Audit Trail LAB's visual shell to the final UI standard while pres
 - API unavailable: retain the current error notice and no fabricated data.
 - Empty initial audit state: no crash or clipped empty view.
 - Very long scenario/event text: wraps without horizontal page overflow.
-- Refused Live switch: stays Mock and displays the existing honest refusal; no Real path is introduced.
+- Refused Real switch: the shared control is disabled with the existing honest reason, and a direct POST /api/mode request for Real is refused with 409 while the server stays Mock; no Real path is introduced.
 - Repeated Run/Reset: no duplicate transition or lost diagram position reset.
 - Keyboard modal/menu operation: focus remains usable and Escape closes only the active surface.
-- 200% text size and compact resize: header and dialogs do not overlap or clip controls.
+- Largest standard text size (18px) and compact resize: header and dialogs do not overlap or clip controls. There is no separate 200% text-size mode to claim.
 
 ## Out of scope
 PR #38 and its branch; other labs, shared source and the meta repository; Real/tenant calls; new audit tools or product behavior; shared agent-run/Story-mode adoption absent from this lab; deployment, Docker rebuild, submodule pin changes; merging.

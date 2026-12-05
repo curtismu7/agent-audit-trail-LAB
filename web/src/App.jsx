@@ -181,23 +181,32 @@ export default function App() {
           <span className="shell-badge shell-badge--demo" data-testid="mode-badge">DEMO<span className="sr-only">: seeded synthetic events, nothing real</span></span>
           <span className={info?.mode === "real" ? "shell-badge shell-badge--real" : "shell-badge"} data-testid="mode-header"><span className="sr-only">mode: </span>{info?.mode ?? "mock"}</span>
         </span>
-        <nav aria-label="Views" className="shell-nav">
+        <nav aria-label="Views" className="shell-bar__nav">
           {TABS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); setTab(id); }}>{label}</a>)}
         </nav>
         <TopMenu
           mode={{ value: source === "real" ? "real" : "mock", onChange: switchMode, realAvailable, realHint: realReason }}
-          vertical={{ value: info?.vertical ?? "airlines", onChange: (v) => reset(v), options: info?.verticals ?? ["airlines"] }}
+          vertical={undefined}
           theme={{ value: theme, onChange: setThemePersist }}
           fontSize={{ value: fontStep, onChange: setFontStep }}
-          present={{ active: presenter, onToggle: () => setPresenter((p) => !p), label: "Presenter mode (P)" }}
+          present={{ active: presenter, onToggle: () => setPresenter((p) => !p), label: "Present" }}
           talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
           help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
           version={info?.version || null}
           onReset={() => reset()}
+          extra={<>
+            <VerifyMark id="agent-audit-trail-lab" headers={() => ({ "X-Workspace-Id": workspaceId() })} />
+            <ReturnLink app="agent-audit-trail" variant="header" />
+          </>}
         >
-          <ShelfLink headers={() => ({ "X-Workspace-Id": workspaceId() })} />
-          <VerifyMark id="agent-audit-trail-lab" headers={() => ({ "X-Workspace-Id": workspaceId() })} />
-          <ReturnLink app="agent-audit-trail" variant="header" />
+          <nav aria-label="Menu views" className="shell-bar__nav" data-testid="sheet-views">
+            {TABS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); setTab(id); }}>{label}</a>)}
+            <ShelfLink headers={() => ({ "X-Workspace-Id": workspaceId() })} />
+            <label htmlFor="sheet-vertical-select">Cast</label>
+            <select id="sheet-vertical-select" className="sheet__vertical" aria-label="Cast" value={info?.vertical ?? "airlines"} onChange={(e) => reset(e.target.value)} disabled={!info?.verticals}>
+              {(info?.verticals ?? ["airlines"]).map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          </nav>
         </TopMenu>
       </header>
       <main id="main" tabIndex={-1} className="page">

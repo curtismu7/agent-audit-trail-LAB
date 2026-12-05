@@ -12,7 +12,7 @@ Catalog D17 is the id this app carried in the standalone plan before it moved to
 
 **Mock mode (the default; the audit data is always mock).** Everything runs offline in one process. Events from six sources (identity provider, token service, gateway, policy engine, human approval, kill switch) are seeded and synthetic, every host is `.example`, every token shown is mock-issued and labelled so. They are normalized to one envelope, kept in an HMAC hash-chained store, queried through three read-only audit tools (REST and MCP JSON-RPC), and joined by correlation ids into a timeline with a plain-English sentence: the human, the agent acting for them (the delegation chain, from the `act` claim), the tool, the decision and the outcome. Gaps and orphans are made visible instead of papered over. The page opens on a MOCK modal (one short line and a Got it button, shown once per browser session; Escape also closes it) that says so. See Real mode below for the one thing a gateway would add if the server ever ran in Real.
 
-**Live mode (not available).** There is no live audit source to connect to. The header **Live** button is there on every page, and it says so: pressing it shows why Live is not available and the page stays in mock mode. `AAT_LAB_MODE=live` in the settings file is refused at start with the same message.
+**Live mode (not available).** There is no live audit source to connect to. The shared header names the unavailable mode **Real** (the server's legacy `live` setting name is unchanged): its button is disabled with the same reason, and the page stays in mock mode. `AAT_LAB_MODE=live` in the settings file is refused at start with the same message.
 
 > SIMULATION. Nothing here talks to a real identity or audit product. The original demo this teaches from read a PingOne audit activities API; the retention figure (about 7 days) and the field names it used were **as observed in a demo environment, UNVERIFIED against product documentation**. This app reproduces that behaviour so it can be taught, and makes no claim about real retention, field names or latency.
 
@@ -66,7 +66,7 @@ Other variables: `VITE_PORT` (Vite dev server, default 6610, `npm run dev --work
 
 ## Mock and live modes
 
-The header has a **Mock / Live** toggle on every page, and the opening modal and the `mode: mock` chip show the mode. Mock is seeded, in-process data: scenarios append fresh synthetic events, the tamper demo works on a copy, Reset rebuilds the store. Live is refused as described above: nothing changes when you press it except the message.
+The header has a **Mock | Real** segmented control on every page, and the opening modal and the `mode: mock` chip show the mode. Mock is seeded, in-process data: scenarios append fresh synthetic events, the tamper demo works on a copy, Reset rebuilds the store. Real is unavailable as described above. Theme and text size are in the shared **View** menu; the phone **Menu** sheet carries the six views, Cast, Shelf and the other tools.
 
 ## Health, doctor and reset
 

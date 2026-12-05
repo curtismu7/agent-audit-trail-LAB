@@ -19,7 +19,7 @@ set -u
 copy_rel="web/src/styles/standalone-ui.css"   # <- the one line that differs per repo: where the vendored copy lives
 root="$(cd "$(dirname "$0")/.." && pwd)"
 canonical="${STANDALONE_UI_CANONICAL:-$HOME/Development/AI-DEMO-Standalone/shared/standalone-ui.css}"
-canonical_url="${STANDALONE_UI_CANONICAL_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/main/shared/standalone-ui.css}"
+canonical_url="${STANDALONE_UI_CANONICAL_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/shared/standalone-ui.css}"
 copy="$root/$copy_rel"
 pin="$root/scripts/standalone-ui.sha256"
 hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
@@ -31,7 +31,7 @@ if [ ! -f "$copy" ]; then echo "MISSING $copy_rel"; exit 1; fi
 
 source_note="$canonical"
 versions="${STANDALONE_UI_VERSIONS:-}"
-versions_url="${STANDALONE_UI_VERSIONS_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/main/scripts/ui-sheet-versions.txt}"
+versions_url="${STANDALONE_UI_VERSIONS_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/scripts/ui-sheet-versions.txt}"
 fetch() { # url, destination, pattern a real file has (an HTML error page does not)
   for attempt in 1 2 3; do
     if curl -fsSL --max-time 15 -o "$2" "$1" 2>/dev/null && grep -qE "$3" "$2"; then return 0; fi
