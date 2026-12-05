@@ -130,13 +130,29 @@ describe("final UI shell", () => {
     expect(within(sheet).getByLabelText("Cast", { selector: "select" })).toBeInTheDocument();
   });
 
-  it.each(["Present", "Help", "Talk track", "Reset"])("restores Menu focus after compact %s", async (name) => {
+  it.each(["Present", "Reset"])("restores Menu focus after compact %s", async (name) => {
     render(<App />);
     const menu = await screen.findByTestId("menu-button");
     await userEvent.click(menu);
     await userEvent.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name, exact: true }));
     await waitFor(() => expect(menu).toHaveFocus(), { timeout: 3000 });
     expect(menu).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it.each([["Help", "help-dialog"], ["Talk track", "talk-track-dialog"]])("gives compact %s dialog focus, then Menu", async (name, testId) => {
+    render(<App />);
+    const menu = await screen.findByTestId("menu-button");
+    const direct = screen.getByTestId(name === "Help" ? "help-link" : "talk-track-toggle");
+    vi.spyOn(direct, "getClientRects").mockReturnValue([]);
+    vi.spyOn(direct, "offsetWidth", "get").mockReturnValue(0);
+    await userEvent.click(menu);
+    await userEvent.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name, exact: true }));
+    const dialog = await screen.findByTestId(testId);
+    await waitFor(() => expect(dialog.querySelector('.fd-btn[title="Close"]')).toHaveFocus());
+    expect(menu).not.toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId(testId)).toBeNull());
+    await waitFor(() => expect(menu).toHaveFocus());
   });
 
   it("restores View focus only while its direct trigger is visible after a compact resize", async () => {

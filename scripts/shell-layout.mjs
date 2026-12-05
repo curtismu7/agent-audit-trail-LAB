@@ -145,11 +145,11 @@ try {
   await page.getByTestId('view-font-S').click();
   await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--fs').trim() === '14px');
   await page.keyboard.press('Escape');
-  const textBelowFloor = () => [...document.querySelectorAll('.app *')].filter((el) => {
+  const textBelowFloor = (root) => [...root.querySelectorAll('*')].filter((el) => {
     const s = getComputedStyle(el);
     return el.offsetParent !== null && el.textContent.trim() && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()) && s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.fontSize) < 13;
   }).map((el) => ({ element: el.tagName, className: el.className, px: getComputedStyle(el).fontSize }));
-  const pageTooSmall = await page.evaluate(textBelowFloor);
+  const pageTooSmall = await page.locator('.app').evaluate(textBelowFloor);
   assert.deepEqual(pageTooSmall, [], 'all page small text is at least 13px computed');
   await page.getByTestId('help-link').click();
   await page.getByRole('dialog', { name: 'Help', exact: true }).waitFor();
@@ -184,6 +184,17 @@ try {
   await page.locator('.shell-brand h1').evaluate((el) => { el.textContent = 'Agent Audit Trail'; });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.keyboard.press('p');
+  await page.getByTestId('view-menu').click();
+  await page.getByTestId('menu-button').evaluate((button) => button.click());
+  assert.equal(await page.getByTestId('view-pop').isVisible(), true, 'View and Menu can both be open before keyboard dismissal');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'true', 'Menu is open beneath View');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'view-menu');
+  assert.equal(await page.getByTestId('view-pop').count(), 0, 'one Escape closes View');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'true', 'one Escape leaves Menu open beneath View');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'menu-button');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'the next Escape closes Menu');
   await menu.click();
   await page.getByTestId('help-link').click();
   await page.getByRole('dialog', { name: 'Help', exact: true }).waitFor();
@@ -216,9 +227,14 @@ try {
   for (const name of ['Present', 'Help', 'Talk track', 'Reset']) {
     await menu.click();
     await sheet.getByRole('button', { name, exact: true }).click();
+    if (name === 'Help' || name === 'Talk track') {
+      await page.waitForFunction(() => document.activeElement?.closest('[role="dialog"]') !== null);
+      assert.equal(await page.getByRole('dialog').evaluate((dialog) => document.activeElement?.matches('.fd-btn[title="Close"]')), true, `compact ${name} dialog receives Close focus`);
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+    }
     await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'menu-button');
-    assert.equal(await menu.getAttribute('aria-expanded'), 'false', `compact ${name} closes Menu and restores focus`);
-    if (await page.getByRole('dialog').count()) await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', `compact ${name} closes Menu and restores focus after its action`);
   }
   await page.keyboard.press('p');
   console.log('PASS return link, configured Shelf, unique Cast, accessibility mode text, small text and release notes');

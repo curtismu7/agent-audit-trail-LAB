@@ -128,7 +128,18 @@ export default function App() {
       if (!(e.target instanceof Element)) return;
       const tools = e.target.closest('[data-testid="menu-sheet"] > .sheet__tools');
       const action = tools && e.target.closest('button, a');
-      if (action) requestAnimationFrame(() => document.querySelector('[data-testid="menu-button"]')?.focus());
+      if (!action) return;
+      const testId = action.getAttribute('data-testid');
+      const label = action.textContent.trim();
+      // Wait until the shared dialog's deferred focus-on-mount has completed.
+      requestAnimationFrame(() => setTimeout(() => {
+        // A dismissed opener cannot own dialog focus; close Help/Talk back to Menu afterwards.
+        if (testId === 'help-link' || testId === 'talk-track-toggle' || label === 'Help' || label === 'Talk track') {
+          const dialog = document.querySelector('[data-testid="help-dialog"], [data-testid="talk-track-dialog"]');
+          const target = dialog?.querySelector('.fd-btn[title="Close"]') || dialog;
+          target?.focus();
+        } else document.querySelector('[data-testid="menu-button"]')?.focus();
+      }, 0));
     };
     document.addEventListener('click', onAction);
     return () => document.removeEventListener('click', onAction);
