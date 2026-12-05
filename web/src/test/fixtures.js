@@ -5,6 +5,7 @@ export const joinFixture = (over = {}) => ({
   hops: [{ hop: "identity", present: true, eventIds: ["ev-1"] }, { hop: "policy", present: false, eventIds: [] }],
   delegation: { subject: "user-x", chain: ["agent-a", "agent-b"], text: "user-x -> agent-a -> agent-b" },
   sentence: "user-x acted through agent-a and agent-b.", facts: [{ text: "user-x signed in", evidence: ["ev-1"] }, { text: "no tool result is recorded", evidence: [], negative: true }],
+  identityComparison: { identity: "own", ownAgents: 7, sharedAgents: 1, text: "Distinct agents in the audit window: own identity 7, one shared role 1" },
   notes: [], possiblyRelated: [],
   timeline: [ev({ id: "ev-1", subject: "user-x", subjectName: "Xavier Example", tool: "t.call" }), ev({ id: "ev-2", link: "session-inferred", actor: "agent-a", actorName: "Agent A", summary: "has [U+200B] inside" })],
   ...over,

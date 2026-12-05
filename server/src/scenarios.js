@@ -4,6 +4,7 @@
 //
 // The builders only create raw events. The normalizer and the store treat them like any other input.
 import { CAST, resolveTokens } from './cast.js';
+import { applyAgentIdentity } from './sharedRole.js';
 import { gatewayLog, hitlEvent, idpSignin, killEvent, policyDecision, tokenEvent } from './sources.js';
 
 const ZWSP = String.fromCharCode(0x200B); // a zero-width space, hidden on purpose in the orphan scenario
@@ -28,8 +29,10 @@ const signinAndIssue = (c, user, app, scope, aud) => {
 // The gateway route follows the tool's own host (shop.example -> /mcp/shop), so each pack shows its own system.
 const routeOf = (tl) => `/mcp/${new URL(tl.resource).hostname.split('.')[0]}`;
 
-const ing = (store, made) => store.ingest(made.source, made.raw);
-
+const ingest = (store, event, cast, identity) => {
+  const transformed = applyAgentIdentity(event, { cast, identity });
+  return store.ingest(transformed.source, transformed.raw);
+};
 // Builders take the cast of the chosen vertical pack: `({ users, agents, apps, tools })`.
 const BUILDERS = {
   'normal-purchase'(rng, start, { users, agents, apps, tools }) {
@@ -108,18 +111,21 @@ export const getScenario = (id) => SCENARIOS.find((s) => s.id === id) ?? null;
 export const describeScenario = (s, cast = CAST) => ({ id: s.id, title: s.title, story: resolveTokens(s.story, cast), lesson: s.lesson });
 
 // Build and ingest one scenario instance; returns the identifiers a caller needs to query it.
-export function runScenario(store, id, { rng, start, cast = CAST }) {
+export function runScenario(store, id, { rng, start, cast = CAST, identity = 'own' }) {
   const s = getScenario(id);
   if (!s) throw Object.assign(new Error('no such scenario'), { code: 'no_scenario' });
   const built = BUILDERS[id](rng, start, cast);
-  const stored = built.events.map((e) => store.ingest(e.source, e.raw));
+  const stored = built.events.map((e) => {
+    const transformed = applyAgentIdentity(e, { cast, identity });
+    return store.ingest(transformed.source, transformed.raw);
+  });
   const focusIndex = built.events.indexOf(built.focus);
   return { scenario: id, traceId: built.traceId, focusEventId: stored[focusIndex].id, eventIds: stored.map((e) => e.id) };
 }
 
 // Background events: sign-ins and token issues over the past days, plus a few BEYOND the 7-day retention window,
 // which sit in the store but are invisible to the audit tools (that is the retention lesson).
-export function seedBackground(store, { rng, now, cast = CAST }) {
+export function seedBackground(store, { rng, now, cast = CAST, identity = 'own' }) {
   const { users, apps } = cast;
   const day = 86_400_000;
   const plan = [
@@ -130,18 +136,19 @@ export function seedBackground(store, { rng, now, cast = CAST }) {
   for (const [d, user] of plan) {
     const t = new Date(now.getTime() + d * day + rng.int(0, 3_600_000));
     const sid = `sid-${rng.hex(12)}`;
-    out.push(ing(store, idpSignin({ id: `act-${rng.hex(10)}`, at: t, user, client: apps.shop, sid, resource: apps.shop.name })));
-    out.push(ing(store, tokenEvent({ id: `tok-${rng.hex(10)}`, at: new Date(t.getTime() + 15_000), kind: 'token.issued', sub: user.id, clientId: apps.shop.id, clientName: apps.shop.name, aud: 'https://gateway.example', scope: ['openid'], sid, jti: rng.hex(16) })));
+    for (const event of [idpSignin({ id: `act-${rng.hex(10)}`, at: t, user, client: apps.shop, sid, resource: apps.shop.name }), tokenEvent({ id: `tok-${rng.hex(10)}`, at: new Date(t.getTime() + 15_000), kind: 'token.issued', sub: user.id, clientId: apps.shop.id, clientName: apps.shop.name, aud: 'https://gateway.example', scope: ['openid'], sid, jti: rng.hex(16) })]) {
+      out.push(ingest(store, event, cast, identity));
+    }
   }
   return out;
 }
 
 const SEED_ORDER = ['normal-purchase', 'denied-scope', 'paused-approved', 'killed-mid-run', 'orphaned-event', 'two-hop-delegation'];
-export function seedAll(store, { rng, now, cast = CAST }) {
-  seedBackground(store, { rng, now, cast });
+export function seedAll(store, { rng, now, cast = CAST, identity = 'own' }) {
+  seedBackground(store, { rng, now, cast, identity });
   const runs = [];
   SEED_ORDER.forEach((id, i) => {
-    runs.push(runScenario(store, id, { rng, cast, start: new Date(now.getTime() - (SEED_ORDER.length - i + 1) * 10 * 60_000) }));
+    runs.push(runScenario(store, id, { rng, cast, identity, start: new Date(now.getTime() - (SEED_ORDER.length - i + 1) * 10 * 60_000) }));
   });
   return runs;
 }

@@ -76,7 +76,8 @@ export default function WhoPanel({ join, error, onOpen, headingRef, num }) {
         <span className="badge badge--info">{plural(join.timeline.length, "event")}, {present} of {join.hops.length} hops present{inferred > 0 ? ` (${inferred} by session id only)` : ""}</span>
       </div>
       <p className="sentence" data-testid="sentence"><Untrusted text={join.sentence} /></p>
-      <p className="muted small">Built only from fields in the events. Each fact below cites the event ids it came from.</p>
+      {join.identityComparison && <div className="identity-comparison" data-testid="identity-comparison"><strong>Agent identity comparison</strong><p>{join.identityComparison.text}</p></div>}
+      <p className="muted small">Built from fields in the events; the marked shared-role absence uses the selected cast. Other facts cite their event ids.</p>
       <h3>Delegation chain</h3>
       <Chain join={join} />
       <h3>Facts and their evidence</h3>

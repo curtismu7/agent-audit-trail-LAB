@@ -20,6 +20,7 @@
 //   raw           the source's own record, made inert
 // Every string is made inert (hidden characters shown as [U+XXXX]) and bounded before it is stored.
 import { inertValue, hasUnsafe, revealText } from './sanitize.js';
+import { permitSharedAgentRepeat } from './sharedRole.js';
 import { parseTraceparent, validSpanId, validTraceId } from './trace.js';
 
 export const SOURCES = ['idp', 'token', 'gateway', 'policy', 'hitl', 'killswitch'];
@@ -58,11 +59,12 @@ function makeText(flagSink) {
 // and actProblem() says which it was, so the normalizer flags the event and the join shows a gap.
 export const MAX_HOPS = 8;
 function walkAct(act) {
+  const sharedRepeat = permitSharedAgentRepeat(act);
   const out = [];
   let problem = null;
   let cur = act;
   while (cur && typeof cur === 'object' && typeof cur.sub === 'string') {
-    if (out.includes(cur.sub)) { problem = 'delegation-cycle'; break; }
+    if (out.includes(cur.sub) && !(sharedRepeat && permitSharedAgentRepeat(cur))) { problem = 'delegation-cycle'; break; }
     if (out.length >= MAX_HOPS) { problem = 'delegation-truncated'; break; }
     out.push(cur.sub);
     cur = cur.act;

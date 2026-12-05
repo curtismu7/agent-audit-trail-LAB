@@ -11,7 +11,8 @@ Say first: "Everything on screen is a simulation with seeded fake people. The 7-
 7. **`orphaned-event`.** No traceparent, no session. It is orphaned: nothing is guessed, and a hidden zero-width character is shown as `[U+200B]`.
 8. **The trap.** Ask for 30 days. The raw upstream answers zero events with no error. The audit tool clamps to 7 days and says so. "Zero" must never be read as "nothing happened".
 9. **The tool list.** Three read-only tools. Try to find a write tool: there is none, because the surface exposes exactly what is implemented.
-10. **Tamper.** Run the tamper demo: edit, edit-timestamp, edit-and-rehash, delete, truncate. Verify fails and names the first bad entry. Truncation needs the external head checkpoint.
+10. **One shared role.** Switch Agent identity to One shared role. The current scenario is reseeded and rerun: every agent becomes `shared-agent-role`. The who-did-what answer is no longer answerable, and the comparison shows five distinct agents before and one shared role after. Switch back to Own identity per agent; the individual identities return.
+11. **Tamper.** Run the tamper demo: edit, edit-timestamp, edit-and-rehash, delete, truncate. Verify fails and names the first bad entry. Truncation needs the external head checkpoint.
 
 Close: "To answer the question you need correlation ids on every hop, a way to see gaps, and a store you can verify."
 Reset: the header Reset button, `npm run reset`, or `POST /api/reset` rebuild the seeded store and hash chain; the header button also restores the diagram box positions.

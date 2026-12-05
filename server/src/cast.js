@@ -82,6 +82,7 @@ const AIRLINES = {
 export const PACKS = { airlines: AIRLINES, retail: RETAIL, banking: BANKING, healthcare: HEALTH };
 export const DEFAULT_VERTICAL = 'airlines';
 export const CAST = AIRLINES;
+for (const pack of Object.values(PACKS)) pack.sharedRole = { id: 'shared-agent-role', name: 'Shared agent role' };
 export const castFor = (vertical = DEFAULT_VERTICAL) => (Object.hasOwn(PACKS, vertical) ? PACKS[vertical] : null);
 
 const lookup = (path, cast) => path.split('.').reduce((o, k) => (o !== null && typeof o === 'object' && Object.hasOwn(o, k) ? o[k] : undefined), cast);

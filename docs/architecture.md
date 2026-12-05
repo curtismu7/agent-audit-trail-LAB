@@ -3,6 +3,7 @@
 ```
  idp   token   gateway   policy   hitl   killswitch      six sources, six raw shapes (sources.js)
    \     \       |        /       /       /
+    optional shared-role raw transform (sharedRole.js)  identity=shared collapses agent fields
               normalizer (normalize.js)                  one envelope, traceparent / correlation ids, inert text
                     |
         hash-chained store (chain.js, store.js)          append-only, HMAC chain, retention window

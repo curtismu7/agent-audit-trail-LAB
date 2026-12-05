@@ -1,6 +1,6 @@
 # agent-audit-trail-LAB (catalog D17, tier Demo)
 
-Who did what through which agent. Seeded synthetic events from six sources -> normalizer -> hash-chained store -> three read-only audit tools (REST and MCP JSON-RPC) -> correlation join. Fully mock: the header has a Mock | Live toggle on every page, and Live is refused with an honest message (the app has no live audit source). Node 26 only.
+Who did what through which agent. Seeded synthetic events from six sources -> normalizer -> hash-chained store -> three read-only audit tools (REST and MCP JSON-RPC) -> correlation join. Fully mock: the header has a Mock | Real toggle on every page, and Live is refused with an honest message (the app has no live audit source). Node 26 only.
 
 ## Run and test
 - `npm ci`, `npm run build` (web), `npm test` (server `node --test test/*.test.js`, web vitest, `scripts/*.test.mjs`; always globs, never a directory), `npm run doctor`, `npm start` (http://127.0.0.1:6600).
