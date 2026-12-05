@@ -2,9 +2,9 @@
 
 Date: 2026-12-05
 Standard: `docs/specs/2026-11-29-final-ui-standard.md` @ `da1b968c1eb3b4824cc2a685fb261a6a5669a052`
-PR: PENDING
+PR: #39 (draft, unmerged)
 Classification: agent run none (tester/tool with no agent) · business story yes · Story custom yes · take no
-State at the end: REPAIR VERIFICATION IN PROGRESS — exact committed-head independent re-review, draft PR and CI PENDING
+State at the end: DRAFT PR #39 OPEN, CODE REVIEW ACCEPTED; fresh CI for the exact final head is reported on the PR — unmerged, not deployed
 
 - [x] Palette and shared packages: re-vendored the selected immutable shared snapshot; TopMenu carries only the approved #913 accessible-label corrections. Checksums regenerated. `PrivilegeCheck.jsx` is intentionally unchanged (owner review below).
 - [x] Header: shared TopMenu, neutral Mock | Real segmented control, Present, one View menu, phone sheet with views/Cast/Shelf/tools. Workspace-aware ShelfLink preserved; no later shelf integration introduced.
@@ -17,7 +17,7 @@ State at the end: REPAIR VERIFICATION IN PROGRESS — exact committed-head indep
 - [x] Documentation: README and CLAUDE.md describe the new header; content-pack and shelf entry require no product or port change.
 - [x] Tests, CSS, pins, UI patterns and UI standard: server 170/170, web 116/116 (11 files), scripts 45/45; failing-first header and Cast-ID/dialog-Escape regressions captured externally; production build, doctor, content-pack, CSS, strict pinned UI standard, pins, actionlint, gitleaks, attribution and diff whitespace pass. Strict UI patterns: seven page entries enforced, all seven pass with no enforced drift.
 - [x] Browser: production isolated Mock (`HOME` isolated, `STANDALONE_ENV=/nonexistent/none`, free ports) reports `source: mock`. Full `npm run e2e` passes: all six scenarios including two hops, evidence/timeline/sequence, tools, raw JSON, integrity, diagram drag/simulate/Reset, presenter, keyboard/focus, light/dark, S/M/L text, phone/compact Menu, unconfigured Shelf, no external requests/errors/dialogs. `e2e:shell` passes at 1600/1280/1200/1100/901/900/899/768/601/600/375 and largest standard text size. Screenshots inspected in both themes. Edge suite passes 41 checks with selected Cast, empty/long-name states and Reset. Configured Shelf passes expected link and workspace header at compact/phone. Axe passes 24 cells (six views × two themes × 1600/375 × reduced motion), zero violations and zero browser errors.
-- [ ] Independent review: PENDING — exact committed-head/full-diff review required before draft PR completion.
+- [x] Independent review: exact code head `786cdf6e966e301260cd35468618aa8f39153e65` accepted with no P0–P3 findings. The preceding full-diff review and four-file delta are retained externally; the final documentation-only head has no product/test changes. Fresh CI for the exact final head is reported on the PR.
 
 ## Independent-review repairs
 
@@ -27,7 +27,7 @@ The exact-head review of `5160d40` returned one P1, eight P2 and three P3 findin
 
 The exact-head review of `34a15fa` returned no P0/P1, three P2 and five P3 findings. Its actionable findings are repaired: no duplicated Cast id (a wrapping label); app-owned Help/Talk close during document capture before the older View listener, so one Escape does not close the underlying surface or presenter; focus returns to a visible shell trigger, including after compact-action unmount and compact View fallback; vendored portaled dialog and JSON Form views are covered in computed Small-text checks; and the long-Cast route now intercepts the real `/api/info` request. Production checks retain existing release-note keyboard behavior and do not forcibly reopen View after Talk closes. The 60-character-brand assertion requires actual truncation, framed screenshots keep the 900px frame in place, and presenter scaling is measured against Medium. Shared files remain byte-for-byte untouched.
 
-The exact-head review of `ea05ecd` found no P0/P1/P2 and identified two verification gaps. The computed Small-text helper now evaluates each supplied root, including portaled dialogs, and production coverage proves one Escape closes View but leaves an open Menu intact. A real focus trace also found compact Help/Talk initially focusing Menu: canonical compact actions have no test id, so scoped action detection now includes their visible labels and defers focus to the dialog Close control. A failing-first production probe and component tests cover initial dialog focus and subsequent Menu restoration; Present and Reset still return directly to Menu. Final-head rereview and CI are pending.
+The exact-head review of `ea05ecd` found no P0/P1/P2 and identified two verification gaps. The computed Small-text helper now evaluates each supplied root, including portaled dialogs, and production coverage proves one Escape closes View but leaves an open Menu intact. A real focus trace also found compact Help/Talk initially focusing Menu: canonical compact actions have no test id, so scoped action detection now includes their visible labels and defers focus to the dialog Close control. A failing-first production probe and component tests cover initial dialog focus and subsequent Menu restoration; Present and Reset still return directly to Menu. The resumed independent review accepted code commit `786cdf6e966e301260cd35468618aa8f39153e65` with no P0–P3 findings; CI remains a separate process gate pending below.
 
 ## Advisories and recognized checker limitations
 
