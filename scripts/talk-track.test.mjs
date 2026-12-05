@@ -16,7 +16,7 @@ test('the talk track data names every scenario and keeps the UNVERIFIED retentio
   assert.equal(ids.length, 6);
   for (const id of ids) assert.ok(text.includes(`\`${id}\``), id);
   assert.match(TALK.sayFirst, /not verified it against product documentation/);
-  assert.equal(TALK.steps.length, 10);
+  assert.equal(TALK.steps.length, 11);
   assert.ok(TALK.steps.every((s) => s.title && s.say));
 });
 

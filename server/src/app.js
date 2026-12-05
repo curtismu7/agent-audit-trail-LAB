@@ -13,6 +13,7 @@ import { createHealth } from './health.js';
 import { allPassed, runChecks as defaultChecks } from './doctor.js';
 import { createMcpRouter } from './mcp.js';
 import { VERTICALS, createRuntime } from './runtime.js';
+import { checkIdentity } from './sharedRole.js';
 import { DEFAULT_WORKSPACE, WORKSPACE_RE, createWorkspaces } from './workspaces.js';
 import { LIVE_REFUSAL, NO_REAL, loadCustomer, modeFrom, normalizeCustomer } from './config.js';
 import { readFileSettings, doorConfig, createRealDoor } from './gatewayReal.js';
@@ -92,6 +93,7 @@ export function createApp({ source = 'mock', runtime, health = createHealth({ de
 
   const api = express.Router();
   api.use('/health', health.router);
+  api.use('/reset', express.json({ limit: '11kb' }));
   api.use(express.json({ limit: '2kb' }));
 
   // Rule 19: the served app is Mock only (`source` is 'mock' and nothing changes it), so Real is never available and the two routes that
@@ -104,6 +106,7 @@ export function createApp({ source = 'mock', runtime, health = createHealth({ de
     // What the Mock/Real toggle needs. This lab is mock only, so Real is never available.
     source, realAvailable: realAvailable(), realReason: source === 'real' ? LIVE_REFUSAL : NO_REAL,
     vertical: req.rt.vertical, verticals: VERTICALS,
+    identity: req.rt.identity, identityComparison: req.rt.join.comparison(),
     retentionDays: RETENTION_DAYS, retentionProvenance: UNVERIFIED, maxLimit: MAX_LIMIT,
     events: req.rt.store.size, epoch: req.rt.epoch, tamperKinds: TAMPER_KINDS,
     version: APP_VERSION,
@@ -207,7 +210,9 @@ export function createApp({ source = 'mock', runtime, health = createHealth({ de
 
   api.route('/reset').post((req, res) => {
     const b = req.body ?? {};
-    if (!onlyKeys(b, ['vertical']) || (b.vertical !== undefined && !VERTICALS.includes(b.vertical))) return bad(res, `POST /api/reset takes only an optional vertical (${VERTICALS.join(', ')})`);
+    if (Number(req.headers['content-length']) > 2048 && b.identity === undefined) return res.status(413).json({ error: 'payload_too_large', message: 'request body is too large' });
+    if (!onlyKeys(b, ['vertical', 'identity']) || (b.vertical !== undefined && !VERTICALS.includes(b.vertical))) return bad(res, `POST /api/reset takes only optional vertical (${VERTICALS.join(', ')}) and identity (own, shared)`);
+    try { checkIdentity(b.identity); } catch (e) { return bad(res, e.message); }
     return res.json({ ok: true, mode: req.rt.mode, ...req.rt.reset(b) });
   }).all(methods('POST'));
 

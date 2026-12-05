@@ -61,6 +61,7 @@ export default function App() {
   const realAvailable = info ? info.realAvailable !== false : false;
   const realReason = info?.realReason || FALLBACK_LIVE_REFUSAL;
   const [storyNow, setStoryNow] = useState(-1);
+  const scenarioRef = useRef("");
   const whoHeading = useRef(null);
   const rawHeading = useRef(null);
 
@@ -123,12 +124,13 @@ export default function App() {
   const joinFromEvent = (ev) => { setTab("story"); loadJoin(ev.traceId ? { traceId: ev.traceId } : { eventId: ev.id }, true); };
 
   // One real pass: run the scenario, query the audit tool for it, join it, verify the chain.
-  const go = useCallback(async () => {
-    if (busy || !scenarioId) return null;
+  const go = useCallback(async ({ force = false, identity, scenarioId } = {}) => {
+    const selectedScenario = scenarioId || scenarioRef.current;
+    if ((busy && !force) || !selectedScenario) return null;
     setBusy(true); setError(""); setMessage("Running");
     try {
-      const run = await runScenario(scenarioId);
-      const title = scenarios.find((s) => s.id === scenarioId)?.title || scenarioId;
+      const run = await runScenario(selectedScenario);
+      const title = scenarios.find((s) => s.id === selectedScenario)?.title || selectedScenario;
       let query;
       if (run.traceId) {
         const r = await searchEvents({ traceId: run.traceId, days: 7, limit: 200 });
@@ -143,27 +145,31 @@ export default function App() {
       setRaw(null);
       const result = j ? { run, join: j, query, verify, scenarioTitle: title } : null;
       setSim(result);
-      setMessage(j ? `Ran "${title}": ${plural(run.eventIds.length, "event")} joined into ${`${j.timeline.length} timeline ${j.timeline.length === 1 ? "entry" : "entries"}`}${j.orphan ? ", ORPHANED (no correlation id)" : ""}, ${plural(j.gaps.length, "gap")}.` : "");
+      setMessage(j && identity ? `Reran "${title}" with ${identity === "shared" ? "one shared role" : "own identity per agent"}.` : j ? `Ran "${title}": ${plural(run.eventIds.length, "event")} joined into ${`${j.timeline.length} timeline ${j.timeline.length === 1 ? "entry" : "entries"}`}${j.orphan ? ", ORPHANED (no correlation id)" : ""}, ${plural(j.gaps.length, "gap")}.` : "");
       return result;
-    } catch (e) { setMessage(""); setError(`Run failed: ${e.message}`); return null; } finally { setBusy(false); }
-  }, [busy, scenarioId, scenarios, loadJoin, refreshInfo]);
+    } catch (e) { setMessage(""); setError(`Run failed: ${e.message}`); return null; } finally { if (!force) setBusy(false); }
+  }, [busy, scenarios, loadJoin, refreshInfo]);
 
-  const reset = async (vertical) => {
+  const reset = async (vertical, identity) => {
     if (busy) return;
     setBusy(true); setError("");
     try {
-      await postReset(typeof vertical === "string" ? vertical : undefined);
+      await postReset({ vertical, identity });
       if (typeof vertical === "string") setScenarios((await getScenarios()).scenarios);
       setJoin(null); setJoinError(""); setRaw(null); setRawError(""); setSim(null); setStoryNow(-1);
       if (diagram) setBoxes(startPositions(diagram));
       setEpoch((n) => n + 1); setResetKey((n) => n + 1);
       await refreshInfo();
       setMessage("Reset: a fresh seeded store and a new hash chain. Diagram boxes are back where they started.");
+      // Reuse the complete Run/query/join/verify flow; force bypasses only the reset's own busy lock.
+      if (identity) await go({ force: true, identity, scenarioId });
     } catch (e) { setError(`Reset failed: ${e.message}`); } finally { setBusy(false); }
   };
+  const chooseIdentity = (next) => reset(info?.vertical ?? "airlines", next);
 
   const setThemePersist = (t) => { setTheme(t); safe(() => localStorage.setItem("aat-theme", t)); };
   const scenario = scenarios.find((s) => s.id === scenarioId);
+  scenarioRef.current = scenarioId;
   const counts = {
     sources: sim ? sim.run.eventIds.length : undefined,
     normalizer: sim ? sim.join.timeline.length : undefined,
@@ -221,9 +227,19 @@ export default function App() {
               {(info?.verticals ?? ["airlines"]).map((v) => <option key={v} value={v}>{v}</option>)}
             </select>
           </div>
+          <div className="identity-control">
+            <span className="identity-label" id="identity-label">Agent identity</span>
+            <div className="seg identity-segment" role="group" aria-labelledby="identity-label" aria-describedby="identity-help identity-source">
+              {[{ id: "own", label: "Own identity per agent" }, { id: "shared", label: "One shared role" }].map((option) => (
+                <button key={option.id} type="button" className={info?.identity === option.id ? "identity-selected" : undefined} aria-pressed={info?.identity === option.id} onClick={() => chooseIdentity(option.id)} aria-disabled={busy ? "true" : undefined}>{option.label}</button>
+              ))}
+            </div>
+            <p id="identity-help" className="small muted">Before/after illustration. AWS describes this as the problem its IAM agent and workload identity (preview, 2026-12) solves; Ping gives each agent its own identity (Agent Registry keys, Federated Identity). Events are synthetic.</p>
+            <p id="identity-source" className="small muted">Source: AWS What's New, 2026-12, “AWS IAM announces support for agent and workload identity (preview)”.</p>
+          </div>
           {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page while the run is in flight. */}
           {/* ui-pattern: allow P9 Run is primary only on Story and Retention (no view action there); on Events, Diagram, Integrity and Tools it is plain and the view action is the one primary */}
-          <button type="button" className={tab === "story" || tab === "retention" ? "primary" : undefined} onClick={go} aria-disabled={busy || !scenarioId ? "true" : undefined}>Run</button>
+          <button type="button" className={tab === "story" || tab === "retention" ? "primary" : undefined} onClick={() => go({})} aria-disabled={busy || !scenarioId ? "true" : undefined}>Run</button>
           {scenario && <p className="desc" data-testid="scenario-story"><span>{scenario.story}</span> <strong className="muted">Lesson: {scenario.lesson}</strong></p>}
         </section>
         <div role="status" aria-live="polite" className="scan-status" data-testid="run-status">{message}</div>

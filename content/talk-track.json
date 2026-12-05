@@ -39,6 +39,10 @@
       "say": "Three read-only tools. Try to find a write tool: there is none, because the surface exposes exactly what is implemented."
     },
     {
+      "title": "One shared role.",
+      "say": "Switch Agent identity to One shared role. The current scenario is reseeded and rerun: every agent becomes `shared-agent-role`. The who-did-what answer is no longer answerable, and the comparison shows five distinct agents before and one shared role after. Switch back to Own identity per agent; the individual identities return."
+    },
+    {
       "title": "Tamper.",
       "say": "Run the tamper demo: edit, edit-timestamp, edit-and-rehash, delete, truncate. Verify fails and names the first bad entry. Truncation needs the external head checkpoint."
     }

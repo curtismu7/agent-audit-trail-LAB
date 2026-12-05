@@ -42,7 +42,7 @@ export const getJoin = (q) => call(`/api/join?${q.traceId ? `traceId=${encodeURI
 export const getRetentionDemo = (days) => call(`/api/retention-demo?days=${days}`);
 export const verifyChain = () => call("/api/chain/verify");
 export const tamperDemo = (kind) => call("/api/chain/tamper-demo", "POST", { kind });
-export const postReset = (vertical) => call("/api/reset", "POST", vertical ? { vertical } : undefined);
+export const postReset = ({ vertical, identity } = {}) => call("/api/reset", "POST", { ...(vertical ? { vertical } : {}), ...(identity ? { identity } : {}) });
 export const getMode = () => call("/api/info");
 export const postMode = (source) => call("/api/mode", "POST", { source });
 

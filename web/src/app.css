@@ -73,6 +73,14 @@ input[type="range"] { width: min(384px, 80vw); accent-color: var(--accent); padd
 .picker .field { min-width: 0; max-width: 100%; }
 .picker select { min-width: 0; max-width: 100%; }
 .picker .desc { flex: 1 1 100%; margin: 0; }
+.identity-control { display: flex; flex-direction: column; gap: 4px; max-width: 430px; }
+.identity-control p { margin: 0; }
+.identity-segment { align-self: start; flex-wrap: wrap; }
+.identity-segment button { border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+.identity-segment .identity-selected { border-color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--text); }
+.identity-comparison { margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-left: 4px solid var(--status-info); border-radius: 8px; background: var(--surface-2); }
+.identity-comparison p { margin: 4px 0 0; }
+@media (max-width: 600px) { .identity-control { flex-basis: 100%; max-width: none; } }
 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 4px; font: 700 12px var(--font-mono); letter-spacing: 0.04em; border: 1.5px solid currentcolor; vertical-align: middle; background: var(--surface-2); }
 .badge--unv, .badge--gap, .badge--flag, .badge--link-session-inferred { color: var(--status-warn); }

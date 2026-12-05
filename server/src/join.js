@@ -10,7 +10,9 @@
 //
 // The plain-English sentence is built ONLY from fields in the events. Every clause is a "fact" that names the events
 // it came from; a value is printed only if some event in the timeline carries it. Nothing is looked up elsewhere.
+// The explicit shared-role demonstration is the one exception: its "not answerable" count comes from the selected cast.
 import { HOP_OF, HOP_ORDER, MAX_HOPS } from './normalize.js';
+import { identityComparison, SHARED_AGENT_ID } from './sharedRole.js';
 import { validTraceId } from './trace.js';
 
 export const SESSION_BEFORE_MS = 60 * 60_000; // a sign-in may precede the trace by up to an hour
@@ -34,7 +36,7 @@ export const MAX_FACTS = 40;
 const INFERRED = ' (linked by session id only, an inference)';
 
 // `inferredIds`: ids of events attached by session id alone. A fact that rests only on such an event says so.
-export function describe(timeline, inferredIds = new Set()) {
+export function describe(timeline, inferredIds = new Set(), { cast, identity } = {}) {
   const label = names(timeline);
   const facts = [];
   const add = (text, evidence, negative = false) => facts.push({ text, evidence: evidence.map((e) => e.id), ...(negative ? { negative: true } : {}) });
@@ -54,6 +56,7 @@ export function describe(timeline, inferredIds = new Set()) {
     add(signin ? `${label(subject)} signed in${q}` : `${label(subject)} is the human subject${q}`, [basis]);
   }
   else add('no human subject is recorded in these events', [], true);
+  if (identity === 'shared') add(`Which agent? Not answerable: ${new Set(Object.values(cast.agents).map((a) => a.id)).size} agents share the identity ${SHARED_AGENT_ID} in these events`, [], true);
 
   if (actor && subject) {
     const via = timeline.filter((e) => e.actor === actor || e.delegation.includes(actor));
@@ -115,8 +118,9 @@ export function findGaps(timeline) {
 
 const pub = (e, link, t0) => ({ ...Object.fromEntries(PUBLIC.map((k) => [k, e[k]])), hop: HOP_OF[e.type] ?? 'unknown', link, offsetMs: ms(e) - t0 });
 
-export function createJoin(view) {
+export function createJoin(view, context = {}) {
   const events = () => view.windowEvents();
+  const comparison = () => (context.cast ? identityComparison(context.identity, context.cast) : undefined);
 
   function assemble(all, core, { traceId, focusEventId = null, notes = [] }) {
     const start = Math.min(...core.map(ms)); const end = Math.max(...core.map(ms));
@@ -128,7 +132,7 @@ export function createJoin(view) {
     const timeline = merged.map((m) => m.e);
     const t0 = ms(timeline[0]);
     const inferredIds = new Set(weak.map((e) => e.id));
-    const d = describe(timeline, inferredIds);
+    const d = describe(timeline, inferredIds, context);
     const gaps = findGaps(timeline);
     const hops = HOP_ORDER.map((hop) => {
       const ids = timeline.filter((e) => HOP_OF[e.type] === hop).map((e) => e.id);
@@ -139,12 +143,12 @@ export function createJoin(view) {
       found: true, traceId, focusEventId, orphan: false, ambiguous: false,
       timeline: merged.map((m) => pub(m.e, m.link, t0)), hops, gaps,
       delegation: { subject: d.subject, chain: d.chain, text: d.chain.length ? [d.subject, ...d.chain].filter(Boolean).join(' -> ') : null },
-      sentence: d.sentence, facts: d.facts, notes, possiblyRelated: [],
+      sentence: d.sentence, facts: d.facts, notes, possiblyRelated: [], identityComparison: comparison(),
     };
   }
 
   function alone(all, e, { ambiguous = false, candidateTraceIds = [] } = {}) {
-    const d = describe([e]);
+    const d = describe([e], new Set(), context);
     const related = all.filter((o) => o.id !== e.id && e.actor && o.actor === e.actor && Math.abs(ms(o) - ms(e)) <= RELATED_WINDOW_MS).map((o) => o.id).slice(0, 20);
     const notes = ambiguous
       ? [`This event carries a session id that matches ${candidateTraceIds.length} traces; it is not joined to any of them.`]
@@ -154,7 +158,9 @@ export function createJoin(view) {
       found: true, traceId: e.traceId, focusEventId: e.id, orphan: !ambiguous, ambiguous, candidateTraceIds,
       timeline: [pub(e, 'seed', ms(e))], hops: HOP_ORDER.map((hop) => ({ hop, present: HOP_OF[e.type] === hop, eventIds: HOP_OF[e.type] === hop ? [e.id] : [], inferredOnly: false })),
       gaps: [], delegation: { subject: d.subject, chain: d.chain, text: d.chain.length ? [d.subject, ...d.chain].filter(Boolean).join(' -> ') : null },
-      sentence: `${d.sentence.slice(0, -1)}; ${extra.text}.`, facts: [...d.facts, extra], notes, possiblyRelated: related.map((id) => ({ id, joined: false, why: 'same agent id within 2 minutes; no shared correlation id' })),
+      sentence: `${d.sentence.slice(0, -1)}; ${extra.text}.`, facts: [...d.facts, extra], notes,
+      possiblyRelated: related.map((id) => ({ id, joined: false, why: context.identity === 'shared' ? 'same actor within 2 minutes; related by a shared identity, not joined' : 'same agent id within 2 minutes; no shared correlation id' })),
+      identityComparison: comparison(),
     };
   }
 
@@ -181,5 +187,5 @@ export function createJoin(view) {
     return alone(all, e);
   }
 
-  return { byTrace, byEvent };
+  return { byTrace, byEvent, comparison };
 }
